@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { requireAccess } from '@/lib/auth-guard';
 import { getPbClient } from '@/lib/pb';
-import { logoutAction } from '@/app/actions/auth-actions';
+import { logoutAction, logoutAdminAction } from '@/app/actions/auth-actions';
 import {
   BookOpen,
   CheckCircle2,
@@ -120,10 +120,10 @@ export default async function StudentDashboardPage({ searchParams }: StudentPage
               >
                 <span>Executive Dashboard</span>
               </Link>
-              <form action={logoutAction}>
+              <form action={logoutAdminAction}>
                 <button
                   type="submit"
-                  className="flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white bg-zinc-900 border border-zinc-800 hover:border-zinc-700 px-3 py-1.5 rounded-xl transition-all font-medium"
+                  className="flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white bg-zinc-900 border border-zinc-800 hover:border-zinc-700 px-3 py-1.5 rounded-xl transition-all font-medium whitespace-nowrap"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">Sign Out</span>

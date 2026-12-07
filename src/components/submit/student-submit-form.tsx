@@ -374,7 +374,7 @@ export function StudentSubmitForm({
                 required
                 value={selectedTeacherId}
                 onChange={(e) => handleTeacherChange(e.target.value)}
-                className="w-full appearance-none bg-zinc-950/80 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all font-medium pr-10"
+                className="w-full bg-zinc-950/80 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all font-medium pr-3.5"
               >
                 <option value="">-- Choose Faculty Member --</option>
                 {availableTeachers.map((tea) => (
@@ -383,7 +383,6 @@ export function StudentSubmitForm({
                   </option>
                 ))}
               </select>
-              <ChevronDown className="w-4 h-4 text-zinc-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
           </div>
 
@@ -404,7 +403,7 @@ export function StudentSubmitForm({
                 disabled={!selectedTeacherId}
                 value={selectedSubjectId}
                 onChange={(e) => handleSubjectChange(e.target.value)}
-                className="w-full appearance-none bg-zinc-950/80 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all font-medium pr-10 disabled:opacity-40 disabled:cursor-not-allowed"
+                className="w-full bg-zinc-950/80 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all font-medium pr-3.5 disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <option value="">
                   {selectedTeacherId ? '-- Choose Subject --' : '-- Select teacher first --'}
@@ -415,7 +414,6 @@ export function StudentSubmitForm({
                   </option>
                 ))}
               </select>
-              <ChevronDown className="w-4 h-4 text-zinc-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
           </div>
 
@@ -436,7 +434,7 @@ export function StudentSubmitForm({
                 disabled={!selectedSubjectId}
                 value={selectedTopicId}
                 onChange={(e) => setSelectedTopicId(e.target.value)}
-                className="w-full appearance-none bg-zinc-950/80 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all font-medium pr-10 disabled:opacity-40 disabled:cursor-not-allowed"
+                className="w-full bg-zinc-950/80 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all font-medium pr-3.5 disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <option value="">
                   {selectedSubjectId ? '-- Choose Topic Covered --' : '-- Select subject first --'}
@@ -447,7 +445,6 @@ export function StudentSubmitForm({
                   </option>
                 ))}
               </select>
-              <ChevronDown className="w-4 h-4 text-zinc-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
           </div>
 

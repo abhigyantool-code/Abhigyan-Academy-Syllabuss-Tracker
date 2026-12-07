@@ -94,36 +94,37 @@ export function StudyPlanPills({ topics = [], today }: StudyPlanPillsProps) {
     },
   ];
 
-  const pills: PillSlot[] = defaultSlots.map((slot, index) => {
-    const matched = prioritized[index];
-    if (matched) {
-      let status: 'upcoming' | 'scheduled' | 'overdue' | 'completed';
-      if (matched.status === 'overdue') status = 'overdue';
-      else if (matched.status === 'covered') status = 'completed';
-      else if (matched.status === 'in_progress' || matched.status === 'unverified') status = 'upcoming';
-      else status = 'scheduled';
+  const pills: PillSlot[] =
+    prioritized.length > 0
+      ? defaultSlots
+          .slice(0, Math.min(defaultSlots.length, prioritized.length))
+          .map((slot, index) => {
+            const matched = prioritized[index];
+            let status: 'upcoming' | 'scheduled' | 'overdue' | 'completed';
+            if (matched.status === 'overdue') status = 'overdue';
+            else if (matched.status === 'covered') status = 'completed';
+            else if (matched.status === 'in_progress' || matched.status === 'unverified') status = 'upcoming';
+            else status = 'scheduled';
 
-      return {
-        id: matched.topic_id || `slot-${index}`,
-        duration: slot.duration,
-        subject: matched.subject_name || slot.subject,
-        topicName: matched.topic_name || slot.topicFallback,
-        timeSlot: slot.timeSlot,
-        status,
-        icon: slot.icon,
-      };
-    }
-
-    return {
-      id: `slot-${index}`,
-      duration: slot.duration,
-      subject: slot.subject,
-      topicName: slot.topicFallback,
-      timeSlot: slot.timeSlot,
-      status: slot.defaultStatus,
-      icon: slot.icon,
-    };
-  });
+            return {
+              id: matched.topic_id || `slot-${index}`,
+              duration: slot.duration,
+              subject: matched.subject_name || slot.subject,
+              topicName: matched.topic_name || slot.topicFallback,
+              timeSlot: slot.timeSlot,
+              status,
+              icon: slot.icon,
+            };
+          })
+      : defaultSlots.map((slot, index) => ({
+          id: `slot-${index}`,
+          duration: slot.duration,
+          subject: slot.subject,
+          topicName: slot.topicFallback,
+          timeSlot: slot.timeSlot,
+          status: slot.defaultStatus,
+          icon: slot.icon,
+        }));
 
   const completedCount = pills.filter((p) => p.status === 'completed').length;
   const overdueCount = pills.filter((p) => p.status === 'overdue').length;
@@ -139,7 +140,7 @@ export function StudyPlanPills({ topics = [], today }: StudyPlanPillsProps) {
           Your study plan today
         </h2>
         <p className="text-xs text-[var(--text-muted)] font-medium">
-          5 scheduled sessions &bull; <span className="tabular-nums font-mono">{completedCount}</span> completed &bull;{' '}
+          <span className="tabular-nums font-mono">{pills.length}</span> scheduled session{pills.length === 1 ? '' : 's'} &bull; <span className="tabular-nums font-mono">{completedCount}</span> completed &bull;{' '}
           {overdueCount > 0 ? (
             <span className="text-[var(--status-red)] font-semibold">
               <span className="tabular-nums font-mono">{overdueCount}</span> action required

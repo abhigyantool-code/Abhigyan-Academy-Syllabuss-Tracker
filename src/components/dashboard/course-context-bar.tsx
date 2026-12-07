@@ -30,7 +30,7 @@ export function CourseContextBar({
       </div>
 
       {/* Course Switcher Pills */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none snap-x">
+      <div className="flex items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible pb-1 scrollbar-none snap-x">
         {courses.map((course) => {
           const isSelected = course.id === selectedCourse.id;
           return (

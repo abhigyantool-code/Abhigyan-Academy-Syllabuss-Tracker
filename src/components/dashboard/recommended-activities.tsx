@@ -35,7 +35,7 @@ export function RecommendedActivities({
     {
       id: 'practice-test',
       title: 'Practice Test',
-      description: `Targeted unit assessment (${coveredTopics} topics covered)`,
+      description: `Targeted unit assessment (${coveredTopics} ${coveredTopics === 1 ? 'topic' : 'topics'} covered)`,
       caption: 'Best before 6:30 PM',
       badge: 'Recommended',
       badgeType: 'recommended',
@@ -94,7 +94,7 @@ export function RecommendedActivities({
               tabIndex={0}
               role="article"
               aria-label={`${act.title}, ${act.badge}, ${act.caption}`}
-              className="rounded-[24px] p-3.5 bg-[var(--surface-card)] border border-[var(--border-subtle)] shadow-[var(--shadow-card)] flex flex-col justify-between transition-all duration-200 hover:-translate-y-1 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-secondary)] focus-visible:ring-offset-2 cursor-pointer group"
+              className="rounded-[24px] p-3.5 bg-[var(--surface-card)] border border-[var(--border-subtle)] shadow-[var(--shadow-card)] flex flex-col justify-between transition-all duration-200 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-secondary)] focus-visible:ring-offset-2 group"
               style={{ borderRadius: '24px' }}
             >
               {/* Activity Thematic Visual Area (20px radius) */}

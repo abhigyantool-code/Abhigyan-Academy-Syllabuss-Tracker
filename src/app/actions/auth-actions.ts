@@ -121,6 +121,7 @@ export async function teacherLoginAction(
     });
 
     await logAudit({
+      actorLabel: `Teacher: ${teacher.name}`,
       action: 'TEACHER_LOGIN',
       entity: 'teachers',
       entityId: teacher.id,
@@ -179,6 +180,7 @@ export async function adminLoginAction(password: string): Promise<{ success: boo
     });
 
     await logAudit({
+      actorLabel: 'Admin: Academy Director',
       action: 'ADMIN_LOGIN',
       entity: 'admin',
       entityId: 'admin-director-root',
@@ -198,6 +200,7 @@ export async function logoutStudentAction() {
   const session = await getStudentSession();
   if (session) {
     await logAudit({
+      actorLabel: `Student: ${session.name || session.userId}`,
       action: 'LOGOUT',
       entity: 'student',
       entityId: session.userId,
@@ -211,6 +214,7 @@ export async function logoutTeacherAction() {
   const session = await getFacultySession();
   if (session) {
     await logAudit({
+      actorLabel: `Teacher: ${session.name || session.userId}`,
       action: 'LOGOUT',
       entity: 'faculty',
       entityId: session.userId,
@@ -225,6 +229,7 @@ export async function logoutAdminAction() {
   const session = await getAdminSession();
   if (session) {
     await logAudit({
+      actorLabel: `Admin: ${session.name || 'Academy Director'}`,
       action: 'LOGOUT',
       entity: 'admin',
       entityId: session.userId,
@@ -358,6 +363,7 @@ export async function teacherEndorseTopicAction(topicId: string, subjectId: stri
   }
 
   await logAudit({
+    actorLabel: `Teacher: ${session.name || teacherId}`,
     action: 'TEACHER_ENDORSE_TOPIC',
     entity: 'topics',
     entityId: topicId,
@@ -494,6 +500,7 @@ export async function changeStudentPinAction(
 
     // 9. Audit Logging (Zero credential leakage - passwords/PINs never stored in audit log)
     await logAudit({
+      actorLabel: isAdmin ? `Admin (${session?.name || 'Director'})` : `Student: ${student.name}`,
       action: 'STUDENT_CHANGE_PIN',
       entity: 'students',
       entityId: student.id,
@@ -590,6 +597,7 @@ export async function updateTeacherPinAction(oldPin: string, newPin: string) {
     });
 
     await logAudit({
+      actorLabel: `Teacher: ${session.name || session.teacherId}`,
       action: 'UPDATE_TEACHER_PIN',
       entity: 'teachers',
       entityId: session.teacherId,
@@ -727,6 +735,7 @@ export async function studentLoginAction(
     });
 
     await logAudit({
+      actorLabel: `Student: ${student.name}`,
       action: 'STUDENT_LOGIN',
       entity: 'students',
       entityId: student.id,

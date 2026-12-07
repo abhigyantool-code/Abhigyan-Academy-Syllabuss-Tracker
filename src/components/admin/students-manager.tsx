@@ -35,8 +35,10 @@ export function StudentsManager({ students, courses }: StudentsManagerProps) {
   const [editingStudent, setEditingStudent] = useState<StudentItem | null>(null);
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [csvText, setCsvText] = useState(
-    `Roll No,Name,Course Code\nABG-2026-011,Vikas Tripathi,NDA\nABG-2026-012,Rohan Malhotra,CDS\nABG-2026-013,Sneha Kulkarni,SSB`
+    `Roll No,Name,Course Code\nABG-2026-011,Vikas Tripathi,NDA\nABG-2026-012,Rohan Malhotra,CDS\nABG-2026-013,Sneha Kulkarni,SSBGD`
   );
+  const [searchQuery, setSearchQuery] = useState('');
+  const [courseFilter, setCourseFilter] = useState('ALL');
   const [msg, setMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
   // PIN Reset state
@@ -173,12 +175,35 @@ export function StudentsManager({ students, courses }: StudentsManagerProps) {
         </div>
       </div>
 
+      {/* Search & Course Filter */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+        <input
+          type="text"
+          placeholder="Search student by name or roll number..."
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-indigo-500"
+        />
+        <select
+          value={courseFilter}
+          onChange={(e) => setCourseFilter(e.target.value)}
+          className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+        >
+          <option value="ALL">All Courses ({students.length})</option>
+          {courses.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.code || c.name}
+            </option>
+          ))}
+        </select>
+      </div>
+
       {/* Student Sheet Table */}
       <div className="border border-slate-800 rounded-xl overflow-x-auto bg-slate-950">
         <table className="w-full text-left border-collapse text-xs">
           <thead className="bg-slate-900/90 border-b border-slate-800 text-slate-400 font-semibold uppercase tracking-wider text-[10.5px]">
             <tr>
-              <th className="py-2.5 px-3 w-36 border-r border-slate-800/80">Roll Number</th>
+              <th className="py-2.5 px-3 w-44 border-r border-slate-800/80">Roll Number</th>
               <th className="py-2.5 px-4 border-r border-slate-800/80">Student Name</th>
               <th className="py-2.5 px-4 border-r border-slate-800/80">Enrolled Courses</th>
               <th className="py-2.5 px-3 w-28 text-center border-r border-slate-800/80">Status</th>
@@ -186,11 +211,23 @@ export function StudentsManager({ students, courses }: StudentsManagerProps) {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800/60 font-sans">
-            {students.map((stu) => (
+            {students
+              .filter((stu) => {
+                const q = searchQuery.trim().toLowerCase();
+                const matchesQuery =
+                  !q ||
+                  stu.name.toLowerCase().includes(q) ||
+                  stu.roll_no.toLowerCase().includes(q);
+                const matchesCourse =
+                  courseFilter === 'ALL' ||
+                  (stu.enrolled_course_ids || []).includes(courseFilter);
+                return matchesQuery && matchesCourse;
+              })
+              .map((stu) => (
               <tr key={stu.id} className="hover:bg-slate-900/60 transition-colors text-slate-300">
-                <td className="py-2.5 px-3 font-mono font-bold text-slate-200 border-r border-slate-800/60">
+                <td className="py-2.5 px-3 font-mono font-bold text-slate-200 border-r border-slate-800/60 whitespace-nowrap">
                   <div className="flex items-center gap-2">
-                    <span>{stu.roll_no}</span>
+                    <span className="whitespace-nowrap">{stu.roll_no}</span>
                     {(stu.roll_no.startsWith('BOT') || stu.roll_no.startsWith('TEST') || stu.name.startsWith('ZZ_TEST')) && (
                       <span className="px-1.5 py-0.5 rounded text-[10px] font-bold font-mono bg-amber-500/20 text-amber-300 border border-amber-500/30">
                         TEST/BOT

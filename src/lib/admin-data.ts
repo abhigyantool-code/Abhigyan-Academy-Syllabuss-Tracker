@@ -89,7 +89,21 @@ export async function getAdminInitialData() {
 
   const teachersData = teachers.map((tea) => {
     const assignedIds = teacherAssignedSubjectIds.get(tea.id) || [];
-    const assignedNames = assignedIds.map((sId) => subjectMap.get(sId)?.name).filter(Boolean);
+    const bySubName = new Map<string, string[]>();
+    for (const sId of assignedIds) {
+      const sub = subjectMap.get(sId);
+      if (!sub) continue;
+      const cCode = courseMap.get(sub.course)?.code;
+      if (!bySubName.has(sub.name)) {
+        bySubName.set(sub.name, []);
+      }
+      if (cCode && !bySubName.get(sub.name)!.includes(cCode)) {
+        bySubName.get(sub.name)!.push(cCode);
+      }
+    }
+    const assignedNames = Array.from(bySubName.entries()).map(([subName, codes]) =>
+      codes.length > 0 ? `${subName} (${codes.join(', ')})` : subName
+    );
     return {
       id: tea.id,
       name: tea.name,

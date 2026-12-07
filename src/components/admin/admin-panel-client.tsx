@@ -65,7 +65,7 @@ export function AdminPanelClient({ initialData }: AdminPanelClientProps) {
   return (
     <div className="space-y-6">
       {/* Admin Module Navigation Tabs */}
-      <div className="flex items-center gap-1 overflow-x-auto border-b border-slate-800 pb-px text-xs">
+      <div className="flex flex-wrap items-center gap-1 border-b border-slate-800 pb-px text-xs">
         {navTabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -73,7 +73,7 @@ export function AdminPanelClient({ initialData }: AdminPanelClientProps) {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id as any)}
-              className={`flex items-center gap-2 px-4 py-2.5 font-medium border-b-2 whitespace-nowrap transition-all ${
+              className={`flex items-center gap-1.5 px-3 py-2 font-medium border-b-2 whitespace-nowrap transition-all ${
                 isActive
                   ? 'border-indigo-500 text-white bg-slate-900/90 font-semibold'
                   : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-900/40'

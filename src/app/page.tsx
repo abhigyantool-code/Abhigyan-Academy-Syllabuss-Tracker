@@ -75,7 +75,7 @@ export default async function Home() {
             <div className="mt-6 flex items-center text-xs font-semibold">
               <Link
                 href="/student/login"
-                className="w-full text-center text-emerald-400 hover:text-white bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 hover:border-emerald-500/40 px-4 py-2.5 rounded-xl font-bold transition-all shadow-sm"
+                className="w-full text-center text-emerald-400 hover:text-white bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 hover:border-emerald-500/40 px-4 py-2.5 rounded-xl font-bold transition-all shadow-sm whitespace-nowrap"
               >
                 Access Student Portal (/student/login) &rarr;
               </Link>

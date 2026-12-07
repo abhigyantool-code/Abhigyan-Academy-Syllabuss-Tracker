@@ -210,7 +210,7 @@ export function CurriculumDrawer({ data }: CurriculumDrawerProps) {
                 </h3>
 
                 <div className="space-y-4">
-                  {subjectProgress.map((sub) => {
+                  {subjectProgress.filter((sub) => sub.total_topics > 0).map((sub) => {
                     const isAhead = sub.variance_pct >= 0;
                     return (
                       <div key={sub.subject_id} className="space-y-1.5">
@@ -362,7 +362,7 @@ export function CurriculumDrawer({ data }: CurriculumDrawerProps) {
                           </td>
                           <td className="py-2 px-3 border-r border-[var(--border-subtle)]">
                             <span className="font-medium text-[var(--text-primary)]">
-                              {s.topic_seq ? `#${s.topic_seq} &bull; ` : ''}{s.topic_name}
+                              {s.topic_seq ? `#${s.topic_seq} \u2022 ` : ''}{s.topic_name}
                             </span>
                           </td>
                           <td className="py-2 px-3 text-center border-r border-[var(--border-subtle)] whitespace-nowrap">
@@ -370,7 +370,7 @@ export function CurriculumDrawer({ data }: CurriculumDrawerProps) {
                               {s.status}
                             </span>
                           </td>
-                          <td className="py-2 px-3 text-[var(--text-muted)] italic text-[11px]">
+                          <td className="py-2 px-3 text-[var(--text-muted)] italic text-[11px] max-w-[220px] break-words">
                             {s.remarks || '—'}
                           </td>
                         </tr>

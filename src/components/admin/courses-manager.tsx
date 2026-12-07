@@ -140,7 +140,7 @@ export function CoursesManager({ courses }: CoursesManagerProps) {
       </div>
 
       {/* Courses Sheet Table */}
-      <div className="border border-slate-800 rounded-xl overflow-hidden bg-slate-950">
+      <div className="border border-slate-800 rounded-xl overflow-x-auto bg-slate-950">
         <table className="w-full text-left border-collapse text-xs">
           <thead className="bg-slate-900/90 border-b border-slate-800 text-slate-400 font-semibold uppercase tracking-wider text-[10.5px]">
             <tr>

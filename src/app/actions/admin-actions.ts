@@ -1089,6 +1089,7 @@ export async function voidTeachingRecordAction(recordId: string, voidReason: str
   });
 
   await logAudit({
+    actorLabel: access.user.role === 'faculty' ? `Teacher: ${access.user.label || access.user.id}` : `Admin: ${access.user.label || 'Academy Director'}`,
     action: 'VOID_TEACHING_RECORD',
     entity: 'teaching_records',
     entityId: recordId,

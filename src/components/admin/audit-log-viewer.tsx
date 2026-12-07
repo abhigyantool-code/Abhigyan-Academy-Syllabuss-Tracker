@@ -49,7 +49,7 @@ export function AuditLogViewer({ logs }: AuditLogViewerProps) {
       </div>
 
       {/* Audit Sheet Table */}
-      <div className="border border-slate-800 rounded-xl overflow-hidden bg-slate-950">
+      <div className="border border-slate-800 rounded-xl overflow-x-auto bg-slate-950">
         <table className="w-full text-left border-collapse text-xs">
           <thead className="bg-slate-900/90 border-b border-slate-800 text-slate-400 font-semibold uppercase tracking-wider text-[10.5px]">
             <tr>
@@ -89,7 +89,7 @@ export function AuditLogViewer({ logs }: AuditLogViewerProps) {
                   <td className="py-2 px-3 text-slate-300 border-r border-slate-800/60 font-sans font-medium">
                     {log.entity}
                   </td>
-                  <td className="py-2 px-4 text-slate-500 text-[11px] border-r border-slate-800/60 truncate max-w-xs">
+                  <td className="py-2 px-3 text-slate-500 text-[11px] border-r border-slate-800/60 truncate max-w-[140px]">
                     {log.entity_id || '-'}
                   </td>
                   <td className="py-2 px-3 text-right">

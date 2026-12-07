@@ -212,7 +212,7 @@ export function TeacherLoginForm({ teachers, initialTab = 'faculty', portalMode 
                 <UserCheck className="w-4 h-4 text-indigo-400" />
                 Select Faculty Profile
               </label>
-              <span className="text-[11px] text-zinc-500 font-mono">8 Active</span>
+              <span className="text-[11px] text-zinc-500 font-mono">{teachers.length} Active</span>
             </div>
             <select
               value={selectedTeacherId}

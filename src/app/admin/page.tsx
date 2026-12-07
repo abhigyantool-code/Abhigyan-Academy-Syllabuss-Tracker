@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { requireAccess } from '@/lib/auth-guard';
 import { getAdminInitialData } from '@/lib/admin-data';
 import { formatISTDate } from '@/lib/date-utils';
-import { logoutAction } from '@/app/actions/auth-actions';
+import { logoutAdminAction } from '@/app/actions/auth-actions';
 import { AdminPanelClient } from '@/components/admin/admin-panel-client';
 import { Shield, GraduationCap, LayoutDashboard, Calendar, LogOut, Download } from 'lucide-react';
 
@@ -75,10 +75,10 @@ export default async function AdminPage() {
               <span>Executive Dashboard</span>
             </Link>
 
-            <form action={logoutAction}>
+            <form action={logoutAdminAction}>
               <button
                 type="submit"
-                className="flex items-center gap-1.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 hover:text-rose-200 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors border border-rose-500/30"
+                className="flex items-center gap-1.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 hover:text-rose-200 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors border border-rose-500/30 whitespace-nowrap"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>Sign Out</span>

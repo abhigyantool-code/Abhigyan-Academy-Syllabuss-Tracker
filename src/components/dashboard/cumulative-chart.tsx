@@ -60,7 +60,7 @@ export function CumulativeChart({ data }: CumulativeChartProps) {
             tickMargin={10}
             fontFamily="monospace"
           />
-          <YAxis stroke="#71717a" fontSize={11} tickLine={false} fontFamily="monospace" />
+          <YAxis stroke="#71717a" fontSize={11} tickLine={false} fontFamily="monospace" allowDecimals={false} />
           <Tooltip
             content={({ active, payload, label }) => {
               if (active && payload && payload.length) {
@@ -109,6 +109,8 @@ export function CumulativeChart({ data }: CumulativeChartProps) {
             strokeWidth={2.5}
             fillOpacity={1}
             fill="url(#actualGradient)"
+            dot={formattedData.length <= 3 ? { r: 4, fill: '#10b981', strokeWidth: 2, stroke: '#fff' } : false}
+            activeDot={{ r: 6 }}
           />
           <Area
             type="monotone"
@@ -119,6 +121,8 @@ export function CumulativeChart({ data }: CumulativeChartProps) {
             strokeDasharray="4 4"
             fillOpacity={1}
             fill="url(#plannedGradient)"
+            dot={formattedData.length <= 3 ? { r: 4, fill: '#818cf8', strokeWidth: 2, stroke: '#fff' } : false}
+            activeDot={{ r: 6 }}
           />
         </AreaChart>
       </ResponsiveContainer>
