@@ -519,7 +519,7 @@ export async function createTeacherAction(name: string, phone?: string | null, c
     pinToUse = generateTemporaryPin();
   }
 
-  const pinHash = markHashAsTemporary(await hashPin(pinToUse));
+  const pinHash = await hashPin(pinToUse);
   const teacher = await pb.collection('teachers').create({
     name: name.trim(),
     phone: phone ? phone.trim() : null,
@@ -640,7 +640,7 @@ export async function createStudentAction(rollNo: string, name: string, courseId
     pinToUse = generateTemporaryPin();
   }
 
-  const pinHash = markHashAsTemporary(await hashPin(pinToUse));
+  const pinHash = await hashPin(pinToUse);
   const student = await pb.collection('students').create({
     roll_no: rollNo.trim().toUpperCase(),
     name: name.trim(),
@@ -787,7 +787,7 @@ export async function bulkImportStudentsCsvAction(csvContent: string, defaultCou
       } else {
         pinToUse = generateTemporaryPin();
       }
-      const pinHash = markHashAsTemporary(await hashPin(pinToUse));
+      const pinHash = await hashPin(pinToUse);
 
       const student = await pb.collection('students').create({
         roll_no: rollNo,
@@ -929,7 +929,7 @@ export async function resetStudentPinAction(studentId: string, newPin?: string) 
   const before = await pb.collection('students').getOne(studentId).catch(() => null);
   if (!before) throw new Error('Student not found.');
 
-  const pinHash = markHashAsTemporary(await hashPin(pinToUse));
+  const pinHash = await hashPin(pinToUse);
   await pb.collection('students').update(studentId, {
     pin: '',
     pin_hash: pinHash,
@@ -964,7 +964,7 @@ export async function resetTeacherPinAction(teacherId: string, newPin?: string) 
   const before = await pb.collection('teachers').getOne(teacherId).catch(() => null);
   if (!before) throw new Error('Teacher not found.');
 
-  const pinHash = markHashAsTemporary(await hashPin(pinToUse));
+  const pinHash = await hashPin(pinToUse);
   await pb.collection('teachers').update(teacherId, {
     pin: '',
     pin_hash: pinHash,
@@ -1160,3 +1160,299 @@ export async function purgeBotTestRecordsAction() {
   return { success: true, deletedEntriesCount, deletedTRCount };
 }
 
+
+// ============================================================================
+// PART 2: WEEKLY CALENDAR, HOMEWORK, AND SALARY MANAGEMENT ACTIONS
+// ============================================================================
+
+export async function createTimetableEntryAction(input: {
+  courseId: string;
+  batch?: string;
+  teacherId?: string;
+  subjectId?: string;
+  topicId?: string;
+  dayOfWeek: number;
+  specificDate?: string;
+  startTime?: string;
+  endTime?: string;
+  isHoliday?: boolean;
+  status?: 'scheduled' | 'cancelled' | 'rescheduled';
+  notes?: string;
+}) {
+  const access = await requireAccess('admin');
+  if (!access.allowed) throw new Error('Unauthorized.');
+
+  const pb = await getPbClient();
+  const created = await pb.collection('timetables').create({
+    course: input.courseId,
+    batch: input.batch || '',
+    teacher: input.teacherId || '',
+    subject: input.subjectId || '',
+    topic: input.topicId || '',
+    day_of_week: input.dayOfWeek,
+    specific_date: input.specificDate || '',
+    start_time: input.startTime || '',
+    end_time: input.endTime || '',
+    is_holiday: Boolean(input.isHoliday),
+    status: input.status || 'scheduled',
+    notes: input.notes || '',
+  });
+
+  await logAudit({
+    actorLabel: 'Admin: Academy Director',
+    action: 'CREATE_TIMETABLE',
+    entity: 'timetables',
+    entityId: created.id,
+    after: input,
+  });
+
+  revalidatePath('/admin');
+  revalidatePath('/student');
+  revalidatePath('/teacher');
+  return { success: true, id: created.id };
+}
+
+export async function updateTimetableStatusAction(
+  id: string,
+  status: 'scheduled' | 'cancelled' | 'rescheduled',
+  notes?: string
+) {
+  const access = await requireAccess('admin');
+  if (!access.allowed) throw new Error('Unauthorized.');
+
+  const pb = await getPbClient();
+  await pb.collection('timetables').update(id, {
+    status,
+    ...(notes !== undefined ? { notes } : {}),
+  });
+
+  await logAudit({
+    actorLabel: 'Admin: Academy Director',
+    action: 'UPDATE_TIMETABLE_STATUS',
+    entity: 'timetables',
+    entityId: id,
+    after: { status, notes },
+  });
+
+  revalidatePath('/admin');
+  revalidatePath('/student');
+  revalidatePath('/teacher');
+  return { success: true };
+}
+
+export async function deleteTimetableEntryAction(id: string) {
+  const access = await requireAccess('admin');
+  if (!access.allowed) throw new Error('Unauthorized.');
+
+  const pb = await getPbClient();
+  await pb.collection('timetables').delete(id);
+
+  await logAudit({
+    actorLabel: 'Admin: Academy Director',
+    action: 'DELETE_TIMETABLE',
+    entity: 'timetables',
+    entityId: id,
+  });
+
+  revalidatePath('/admin');
+  return { success: true };
+}
+
+export async function updateHomeworkStatusAction(
+  entryId: string,
+  homeworkStatus: 'Done' | 'Pending' | 'Not Assigned'
+) {
+  const access = await requireAccess('admin');
+  if (!access.allowed) throw new Error('Unauthorized. Admin access required.');
+
+  const pb = await getPbClient();
+  const existing = await pb.collection('entries').getOne(entryId);
+  const prevHistory = Array.isArray(existing.homework_history) ? existing.homework_history : [];
+  const nextHistory = [
+    ...prevHistory,
+    {
+      status: homeworkStatus,
+      updatedBy: access.user?.label || 'Academy Director',
+      updatedAt: new Date().toISOString(),
+    },
+  ];
+
+  await pb.collection('entries').update(entryId, {
+    homework_status: homeworkStatus,
+    homework_history: nextHistory,
+  });
+
+  await logAudit({
+    actorLabel: 'Admin: Academy Director',
+    action: 'UPDATE_HOMEWORK_STATUS',
+    entity: 'entries',
+    entityId: entryId,
+    before: { homework_status: existing.homework_status || 'Not Assigned' },
+    after: { homework_status: homeworkStatus },
+  });
+
+  revalidatePath('/admin');
+  return { success: true };
+}
+
+export async function createStaffAction(input: {
+  name: string;
+  role: 'teacher' | 'staff';
+  teacherId?: string;
+  phone?: string;
+  salaryType: 'hourly' | 'per_day' | 'fixed_monthly' | 'per_class';
+  baseRate: number;
+}) {
+  const access = await requireAccess('admin');
+  if (!access.allowed) throw new Error('Unauthorized.');
+
+  const pb = await getPbClient();
+  const created = await pb.collection('staff').create({
+    name: input.name.trim(),
+    role: input.role,
+    teacher: input.teacherId || '',
+    phone: input.phone || '',
+    salary_type: input.salaryType,
+    base_rate: Number(input.baseRate),
+    active: true,
+  });
+
+  await logAudit({
+    actorLabel: 'Admin: Academy Director',
+    action: 'CREATE_STAFF',
+    entity: 'staff',
+    entityId: created.id,
+    after: input,
+  });
+
+  revalidatePath('/admin');
+  return { success: true, id: created.id };
+}
+
+export async function recordEmployeeAttendanceAction(input: {
+  staffId: string;
+  attendanceDate: string;
+  status: 'present' | 'absent' | 'half_day';
+  hoursWorked?: number;
+  notes?: string;
+}) {
+  const access = await requireAccess('admin');
+  if (!access.allowed) throw new Error('Unauthorized.');
+
+  const pb = await getPbClient();
+  // Prevent duplicate attendance for same employee & date
+  const existingAtt = await pb
+    .collection('employee_attendance')
+    .getFullList({
+      filter: `staff = "${input.staffId}" && attendance_date = "${input.attendanceDate}"`,
+    })
+    .catch(() => [] as any[]);
+  if (existingAtt.length > 0) {
+    throw new Error(`Attendance for this employee on ${input.attendanceDate} is already recorded.`);
+  }
+
+  const created = await pb.collection('employee_attendance').create({
+    staff: input.staffId,
+    attendance_date: input.attendanceDate,
+    status: input.status,
+    hours_worked: Number(input.hoursWorked || 0),
+    notes: input.notes || '',
+  });
+
+  await logAudit({
+    actorLabel: 'Admin: Academy Director',
+    action: 'RECORD_EMPLOYEE_ATTENDANCE',
+    entity: 'employee_attendance',
+    entityId: created.id,
+    after: input,
+  });
+
+  revalidatePath('/admin');
+  return { success: true, id: created.id };
+}
+
+export async function addSalaryAdjustmentAction(input: {
+  staffId: string;
+  month: string;
+  type: 'bonus' | 'deduction' | 'incentive';
+  amount: number;
+  reason: string;
+}) {
+  const access = await requireAccess('admin');
+  if (!access.allowed) throw new Error('Unauthorized.');
+
+  const pb = await getPbClient();
+  const created = await pb.collection('salary_adjustments').create({
+    staff: input.staffId,
+    month: input.month,
+    type: input.type,
+    amount: Number(input.amount),
+    reason: input.reason.trim(),
+  });
+
+  await logAudit({
+    actorLabel: 'Admin: Academy Director',
+    action: 'ADD_SALARY_ADJUSTMENT',
+    entity: 'salary_adjustments',
+    entityId: created.id,
+    after: input,
+  });
+
+  revalidatePath('/admin');
+  return { success: true, id: created.id };
+}
+
+export async function updateStaffAction(input: {
+  id: string;
+  name: string;
+  role: 'teacher' | 'staff';
+  teacherId?: string;
+  phone?: string;
+  salaryType: 'hourly' | 'per_day' | 'fixed_monthly' | 'per_class';
+  baseRate: number;
+  active: boolean;
+}) {
+  const access = await requireAccess('admin');
+  if (!access.allowed) throw new Error('Unauthorized.');
+
+  const pb = await getPbClient();
+  await pb.collection('staff').update(input.id, {
+    name: input.name.trim(),
+    role: input.role,
+    teacher: input.role === 'teacher' ? input.teacherId || '' : '',
+    phone: input.phone || '',
+    salary_type: input.salaryType,
+    base_rate: Number(input.baseRate),
+    active: Boolean(input.active),
+  });
+
+  await logAudit({
+    actorLabel: 'Admin: Academy Director',
+    action: 'UPDATE_STAFF',
+    entity: 'staff',
+    entityId: input.id,
+    after: input,
+  });
+
+  revalidatePath('/admin');
+  return { success: true };
+}
+
+export async function toggleStaffActiveAction(id: string, active: boolean) {
+  const access = await requireAccess('admin');
+  if (!access.allowed) throw new Error('Unauthorized.');
+
+  const pb = await getPbClient();
+  await pb.collection('staff').update(id, { active: Boolean(active) });
+
+  await logAudit({
+    actorLabel: 'Admin: Academy Director',
+    action: active ? 'REACTIVATE_STAFF' : 'DEACTIVATE_STAFF',
+    entity: 'staff',
+    entityId: id,
+    after: { active },
+  });
+
+  revalidatePath('/admin');
+  return { success: true };
+}

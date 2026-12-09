@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   createSubjectAction,
   updateSubjectAction,
@@ -34,6 +35,7 @@ interface CourseItem {
   id: string;
   name: string;
   code: string;
+  active?: boolean;
 }
 
 interface SubjectItem {
@@ -62,6 +64,7 @@ interface CurriculumManagerProps {
 }
 
 export function CurriculumManager({ courses, subjects, topics }: CurriculumManagerProps) {
+  const router = useRouter();
   const [selectedCourseId, setSelectedCourseId] = useState(courses[0]?.id || '');
   const [msg, setMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
@@ -99,6 +102,7 @@ export function CurriculumManager({ courses, subjects, topics }: CurriculumManag
       await createSubjectAction(selectedCourseId, newSubjectName, filteredSubjects.length + 1);
       setNewSubjectName('');
       setShowAddSubject(false);
+      router.refresh();
       setMsg({ text: 'Subject created successfully!', type: 'success' });
     } catch (err: any) {
       setMsg({ text: err.message || 'Failed to create subject', type: 'error' });
@@ -241,7 +245,7 @@ export function CurriculumManager({ courses, subjects, topics }: CurriculumManag
               onChange={(e) => setSelectedCourseId(e.target.value)}
               className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-sm font-bold text-white focus:outline-none focus:border-indigo-500 mt-0.5"
             >
-              {courses.map((c) => (
+              {courses.filter((c) => c.active !== false).map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name} ({c.code})
                 </option>

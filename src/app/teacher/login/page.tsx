@@ -1,5 +1,5 @@
 import React from 'react';
-import { getPbClient } from '@/lib/pb';
+import { getPbClient, validateActiveTeacher } from '@/lib/pb';
 import { getFacultySession } from '@/lib/session';
 import { redirect } from 'next/navigation';
 import { TeacherLoginForm } from '@/components/auth/teacher-login-form';
@@ -12,11 +12,20 @@ export const metadata = {
 
 export const dynamic = 'force-dynamic';
 
-export default async function TeacherLoginPage() {
+export default async function TeacherLoginPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ error?: string }>;
+}) {
   const session = await getFacultySession();
-  if (session && session.role === 'faculty') {
-    redirect('/teacher');
+  if (session && session.role === 'faculty' && session.teacherId) {
+    const isValid = await validateActiveTeacher(session.teacherId);
+    if (isValid) {
+      redirect('/teacher');
+    }
   }
+  const resolvedParams = searchParams ? await searchParams : {};
+  const accountInactiveError = resolvedParams?.error === 'account_inactive';
 
   // Fetch active teachers for faculty selection
   let teachers: { id: string; name: string; phone: string | null; subjects: string }[] = [];
@@ -78,6 +87,11 @@ export default async function TeacherLoginPage() {
 
         {/* Login Card - Strictly Faculty Mode */}
         <div className="bg-zinc-900/80 backdrop-blur-xl border border-zinc-800/80 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
+          {accountInactiveError && (
+            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-300">
+              Your faculty account is no longer active or could not be verified. Please contact the administrator.
+            </div>
+          )}
           <TeacherLoginForm teachers={teachers} portalMode="faculty" />
         </div>
 

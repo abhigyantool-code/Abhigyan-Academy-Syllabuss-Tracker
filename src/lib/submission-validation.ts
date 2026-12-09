@@ -11,8 +11,7 @@ export const submitEntrySchema = z.object({
   studentId: z.string().min(1, 'Please enter your student Roll Number or select your profile').optional(),
   pin: z
     .string()
-    .min(4, 'Student PIN must be at least 4 digits')
-    .max(8, 'Student PIN cannot exceed 8 digits')
+    .regex(/^\d{4}$/, 'Student PIN must be exactly 4 numeric digits')
     .optional(),
   classCode: z.string().optional().default(''),
   status: z.enum(['covered', 'partial', 'revision']),

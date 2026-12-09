@@ -4,7 +4,12 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { TeacherDashboardData } from '@/lib/teacher-data';
-import { logoutAction, teacherEndorseTopicAction, updateTeacherPinAction } from '@/app/actions/auth-actions';
+import {
+  logoutAction,
+  teacherEndorseTopicAction,
+  updateTeacherPinAction,
+  verifyStudentSubmissionAction,
+} from '@/app/actions/auth-actions';
 import { voidTeachingRecordAction } from '@/app/actions/admin-actions';
 import {
   BookOpen,
@@ -180,15 +185,6 @@ export function TeacherPortalClient({ data, teacherName, mustChangePin = false }
               <span>Executive Dashboard</span>
             </Link>
 
-            <button
-              onClick={() => setShowPinModal(true)}
-              title="Change Security PIN"
-              className="p-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-white transition-colors text-xs flex items-center gap-1.5"
-            >
-              <KeyRound className="w-3.5 h-3.5 text-amber-400" />
-              <span className="hidden md:inline">Change PIN</span>
-            </button>
-
             <form action={logoutAction}>
               <button
                 type="submit"
@@ -226,7 +222,7 @@ export function TeacherPortalClient({ data, teacherName, mustChangePin = false }
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-400 hover:text-sky-300 transition-colors"
               >
                 <LayoutDashboard className="w-3.5 h-3.5" />
-                <span>View Academy-Wide Syllabus Pacing &amp; Coverage &rarr;</span>
+                <span>View My Executive Dashboard — Personal Syllabus Pacing &amp; Coverage &rarr;</span>
               </Link>
             </div>
           </div>
@@ -635,8 +631,27 @@ export function TeacherPortalClient({ data, teacherName, mustChangePin = false }
                             {log.status}
                           </span>
                         </td>
-                        <td className="py-2.5 px-3 text-right text-zinc-400 text-[11px] truncate max-w-[200px]">
-                          {log.remarks || '—'}
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                          {log.review_status === 'approved' || log.review_status === 'CLEARED' ? (
+                            <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                              Verified
+                            </span>
+                          ) : (
+                            <button
+                              onClick={async () => {
+                                try {
+                                  await verifyStudentSubmissionAction(log.id);
+                                  setSuccessMsg(`Verified submission by ${log.student_name}.`);
+                                  router.refresh();
+                                } catch (err: any) {
+                                  setErrorMsg(err?.message || 'Verification failed.');
+                                }
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold transition-colors"
+                            >
+                              Verify
+                            </button>
+                          )}
                         </td>
                       </tr>
                     ))

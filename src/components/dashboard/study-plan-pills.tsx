@@ -17,6 +17,19 @@ import type { TopicProgressItem } from '@/lib/dashboard-data';
 interface StudyPlanPillsProps {
   topics?: TopicProgressItem[];
   today?: string;
+  teacherDaySchedule?: Array<{
+    id: string;
+    subject_name: string;
+    topic_name: string;
+    course_code: string;
+    batch: string;
+    start_time: string;
+    end_time: string;
+    durationMinutes: number;
+    isCompleted: boolean;
+  }>;
+  selectedDayLabel?: string;
+  selectedDate?: string;
 }
 
 interface PillSlot {
@@ -29,7 +42,73 @@ interface PillSlot {
   icon: React.ComponentType<{ className?: string }>;
 }
 
-export function StudyPlanPills({ topics = [], today }: StudyPlanPillsProps) {
+export function StudyPlanPills({
+  topics = [],
+  today,
+  teacherDaySchedule,
+  selectedDayLabel,
+  selectedDate,
+}: StudyPlanPillsProps) {
+  if (teacherDaySchedule !== undefined) {
+    const completedCount = teacherDaySchedule.filter((s) => s.isCompleted).length;
+    const pendingCount = teacherDaySchedule.length - completedCount;
+
+    return (
+      <section aria-labelledby="study-plan-title" className="space-y-4">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <h2 id="study-plan-title" className="text-base font-bold text-[var(--text-primary)] tracking-tight">
+            Your Study Plan — {selectedDayLabel || 'Selected Day'} ({selectedDate || today})
+          </h2>
+          <p className="text-xs text-[var(--text-muted)] font-medium">
+            <span className="tabular-nums font-mono">{teacherDaySchedule.length}</span> scheduled &bull;{' '}
+            <span className="tabular-nums font-mono">{completedCount}</span> completed &bull;{' '}
+            <span className="tabular-nums font-mono">{pendingCount}</span> pending
+          </p>
+        </div>
+
+        {teacherDaySchedule.length === 0 ? (
+          <div className="rounded-2xl p-6 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-center text-xs text-[var(--text-muted)]">
+            No classes assigned for this day.
+          </div>
+        ) : (
+          <div className="flex sm:grid sm:grid-cols-3 lg:grid-cols-5 gap-2.5 overflow-x-auto pb-2 sm:pb-0 scrollbar-none snap-x snap-mandatory w-full min-w-0">
+            {teacherDaySchedule.map((item) => (
+              <div
+                key={item.id}
+                className="min-w-[140px] sm:min-w-0 rounded-[24px] p-3.5 bg-[var(--surface-card)] border border-[var(--border-subtle)] shadow-[var(--shadow-card)] flex flex-col justify-between gap-3 snap-start"
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[10px] font-mono font-bold text-[var(--text-muted)]">
+                    {item.durationMinutes}m
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase border ${
+                      item.isCompleted
+                        ? 'bg-[var(--status-green-bg)] text-[var(--status-green)] border-[var(--status-green-border)]'
+                        : 'bg-[var(--status-yellow-bg)] text-[var(--status-yellow)] border-[var(--status-yellow-border)]'
+                    }`}
+                  >
+                    {item.isCompleted ? 'Completed' : 'Pending'}
+                  </span>
+                </div>
+                <div className="space-y-1">
+                  <div className="text-xs font-bold text-[var(--text-primary)] leading-snug">
+                    {item.subject_name}
+                  </div>
+                  <div className="text-[11px] text-[var(--text-secondary)] line-clamp-2">
+                    {item.topic_name || `${item.course_code}${item.batch ? ` (${item.batch})` : ''}`}
+                  </div>
+                </div>
+                <div className="text-[10px] font-mono text-[var(--text-muted)] pt-1 border-t border-[var(--border-subtle)]">
+                  {item.course_code} &bull; {item.start_time || '--:--'}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    );
+  }
   // Derive 5 representative topic slots from domain data
   // Prioritize overdue -> in_progress -> not_started -> covered
   const overdueTopics = topics.filter((t) => t.status === 'overdue');

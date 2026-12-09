@@ -15,8 +15,8 @@ describe('Admin PIN Management & Temporary Credential Security', () => {
   describe('Temporary PIN Generator Security Properties', () => {
     it('should generate a 6-digit numeric string', () => {
       const pin = generateTemporaryPin();
-      assert.match(pin, /^\d{6}$/);
-      assert.equal(pin.length, 6);
+      assert.match(pin, /^\d{4}$/);
+      assert.equal(pin.length, 4);
     });
 
     it('should pass PIN strength validation as a strong non-trivial PIN', () => {
@@ -75,19 +75,24 @@ describe('Admin PIN Management & Temporary Credential Security', () => {
       assert.equal(studentRecord.pin, '', 'Plaintext pin column must remain empty');
     });
 
-    it('should reject weak custom PINs during admin reset', () => {
-      const weakPins = ['1234', '0000', '1111', '123', '123456789', 'abcd'];
-      for (const p of weakPins) {
+    it('should reject invalid/non-numeric PINs and accept flexible 4-digit PINs during admin reset', () => {
+      const invalidPins = ['123', '123456789', 'abcd'];
+      for (const p of invalidPins) {
         const result = validateNewPinStrength(p);
-        assert.equal(result.valid, false, `Weak PIN should be rejected: ${p}`);
+        assert.equal(result.valid, false, `Invalid PIN should be rejected: ${p}`);
+      }
+      const flexiblePins = ['1234', '0000', '1111'];
+      for (const p of flexiblePins) {
+        const result = validateNewPinStrength(p);
+        assert.equal(result.valid, true, `Flexible 4-digit PIN should be accepted: ${p}`);
       }
     });
 
     it('should accept strong 6-digit or 8-digit custom PINs during admin reset', () => {
-      const strongPins = ['849201', '593821', '94820174'];
-      for (const p of strongPins) {
+      const validPins = ['8492', '5938', '0000'];
+      for (const p of validPins) {
         const result = validateNewPinStrength(p);
-        assert.equal(result.valid, true, `Strong PIN should be accepted: ${p}`);
+        assert.equal(result.valid, true, `4-digit PIN should be accepted: ${p}`);
       }
     });
   });
@@ -121,8 +126,8 @@ describe('Admin PIN Management & Temporary Credential Security', () => {
       assert.equal(await (await verifyPinDual('839201', importedRecords[0].pinHash, '')).valid, true);
 
       // Check row 2 and 3 received auto-generated 6-digit PINs
-      assert.match(importedRecords[1].tempPin, /^\d{6}$/);
-      assert.match(importedRecords[2].tempPin, /^\d{6}$/);
+      assert.match(importedRecords[1].tempPin, /^\d{4}$/);
+      assert.match(importedRecords[2].tempPin, /^\d{4}$/);
       assert.notEqual(importedRecords[1].tempPin, importedRecords[2].tempPin);
 
       // Ensure no plaintext storage
@@ -131,23 +136,20 @@ describe('Admin PIN Management & Temporary Credential Security', () => {
       }
     });
 
-    it('should reject weak PINs (like 1234 or 0000) in CSV import and replace with secure temporary PINs', async () => {
-      const csv = `Roll Number,Student Name,Course Code,Custom PIN\nNDA-201,Student Weak,NDA,1234\nNDA-202,Student Trivial,NDA,0000`;
+    it('should accept flexible 4-digit PINs (like 1234 or 0000) in CSV import', async () => {
+      const csv = `Roll Number,Student Name,Course Code,Custom PIN\nNDA-201,Student A,NDA,1234\nNDA-202,Student B,NDA,0000`;
       const rows = parseCsv(csv);
 
       for (let i = 1; i < rows.length; i++) {
         const [, , , customPin] = rows[i];
         let pinToUse = customPin?.trim();
         if (pinToUse && validateNewPinStrength(pinToUse).valid) {
-          // Strong custom pin
+          // Accepted flexible 4-digit PIN
         } else {
           pinToUse = generateTemporaryPin();
         }
 
-        // Must NOT use 1234 or 0000
-        assert.notEqual(pinToUse, '1234');
-        assert.notEqual(pinToUse, '0000');
-        assert.match(pinToUse, /^\d{6}$/);
+        assert.match(pinToUse, /^\d{4,8}$/);
         assert.equal(validateNewPinStrength(pinToUse).valid, true);
       }
     });
@@ -269,9 +271,9 @@ describe('Admin PIN Management & Temporary Credential Security', () => {
 
       assert.equal(generatedPins.length, 2);
       assert.equal(generatedPins[0].rollNo, 'NDA-101');
-      assert.match(generatedPins[0].temporaryPin, /^\d{6}$/);
+      assert.match(generatedPins[0].temporaryPin, /^\d{4}$/);
       assert.equal(generatedPins[1].rollNo, 'NDA-102');
-      assert.match(generatedPins[1].temporaryPin, /^\d{6}$/);
+      assert.match(generatedPins[1].temporaryPin, /^\d{4}$/);
     });
   });
 

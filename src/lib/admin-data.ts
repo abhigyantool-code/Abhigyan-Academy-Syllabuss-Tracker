@@ -138,6 +138,7 @@ export async function getAdminInitialData() {
       name: stu.name,
       active: stu.active,
       created_at: stu.created,
+      parent_phone: stu.parent_phone || '',
       enrolled_course_ids: courseIds,
       enrolled_course_codes: courseCodes.length > 0 ? courseCodes.join(', ') : 'None',
     };
@@ -252,6 +253,107 @@ export async function getAdminInitialData() {
     };
   });
 
+  // 9. All Student Daily Logs (for Student Daily Logs & Reports)
+  const allEntriesRes = await pb
+    .collection('entries')
+    .getFullList({
+      sort: '-class_date,-created',
+      expand: 'student,teacher,subject,topic,course',
+    })
+    .catch((err) => {
+      console.error('[AdminData] Failed to fetch all student entries:', err);
+      return [] as any[];
+    });
+
+  const allEntriesData = allEntriesRes.map((e) => {
+    const student = (e.expand as any)?.student;
+    const teacher = (e.expand as any)?.teacher;
+    const subject = (e.expand as any)?.subject;
+    const topic = (e.expand as any)?.topic;
+    const course = (e.expand as any)?.course;
+
+    return {
+      id: e.id,
+      class_date: e.class_date ? String(e.class_date).split(' ')[0] : '',
+      status: e.status || 'covered',
+      remarks: e.remarks || null,
+      review_status: e.review_status || 'approved',
+      homework_status: e.homework_status || 'Not Assigned',
+      student_id: e.student,
+      student_name: student?.name || 'Unknown Student',
+      student_roll: student?.roll_no || '',
+      teacher_id: e.teacher,
+      teacher_name: teacher?.name || 'Unknown Faculty',
+      subject_id: e.subject,
+      subject_name: subject?.name || 'Unknown Subject',
+      topic_id: e.topic,
+      topic_name: topic?.name || 'Unknown Topic',
+      topic_seq: topic?.seq_no || 0,
+      course_id: e.course,
+      course_code: course?.code || '',
+      course_name: course?.name || 'Unknown Course',
+      created_at: e.created,
+    };
+  });
+
+  // 10. Part 2 Collections: Timetables, Staff, Employee Attendance, Salary Adjustments
+  const [timetablesRes, staffRes, empAttendanceRes, salaryAdjRes] = await Promise.all([
+    pb.collection('timetables').getFullList({ expand: 'course,teacher,subject,topic' }).catch(() => [] as any[]),
+    pb.collection('staff').getFullList({ sort: 'name' }).catch(() => [] as any[]),
+    pb.collection('employee_attendance').getFullList({ sort: '-attendance_date' }).catch(() => [] as any[]),
+    pb.collection('salary_adjustments').getFullList({ sort: '-month' }).catch(() => [] as any[]),
+  ]);
+
+  const timetablesData = timetablesRes.map((t) => ({
+    id: t.id,
+    course_id: t.course,
+    course_code: (t.expand as any)?.course?.code || '',
+    course_name: (t.expand as any)?.course?.name || '',
+    batch: t.batch || '',
+    teacher_id: t.teacher || '',
+    teacher_name: (t.expand as any)?.teacher?.name || '',
+    subject_id: t.subject || '',
+    subject_name: (t.expand as any)?.subject?.name || '',
+    topic_id: t.topic || '',
+    topic_name: (t.expand as any)?.topic?.name || '',
+    day_of_week: Number(t.day_of_week || 1),
+    specific_date: t.specific_date || '',
+    start_time: t.start_time || '',
+    end_time: t.end_time || '',
+    is_holiday: Boolean(t.is_holiday),
+    status: t.status || 'scheduled',
+    notes: t.notes || '',
+  }));
+
+  const staffData = staffRes.map((s) => ({
+    id: s.id,
+    name: s.name,
+    role: s.role || 'staff',
+    teacher_id: s.teacher || '',
+    phone: s.phone || '',
+    salary_type: s.salary_type || 'fixed_monthly',
+    base_rate: Number(s.base_rate || 0),
+    active: Boolean(s.active),
+  }));
+
+  const empAttendanceData = empAttendanceRes.map((a) => ({
+    id: a.id,
+    staff_id: a.staff,
+    attendance_date: a.attendance_date,
+    status: a.status || 'present',
+    hours_worked: Number(a.hours_worked || 0),
+    notes: a.notes || '',
+  }));
+
+  const salaryAdjustmentsData = salaryAdjRes.map((adj) => ({
+    id: adj.id,
+    staff_id: adj.staff,
+    month: adj.month,
+    type: adj.type || 'bonus',
+    amount: Number(adj.amount || 0),
+    reason: adj.reason || '',
+  }));
+
   return {
     today,
     courses: coursesData,
@@ -263,5 +365,10 @@ export async function getAdminInitialData() {
     reviewQueue: reviewQueueData,
     auditLog: auditLogData,
     teachingRecords: teachingRecordsData,
+    allEntries: allEntriesData,
+    timetables: timetablesData,
+    staff: staffData,
+    employeeAttendance: empAttendanceData,
+    salaryAdjustments: salaryAdjustmentsData,
   };
 }

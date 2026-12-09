@@ -13,9 +13,7 @@ export const dynamic = 'force-dynamic';
 export default async function SubmitPage() {
   const access = await requireAccess('submit');
 
-  if (access.user?.role === 'student' && access.user?.mustChangePin) {
-    redirect('/student?mustChangePin=true');
-  }
+  // Mandatory PIN change guard removed per updated PIN policy
 
   const [formData, studentSess, adminSess] = await Promise.all([
     getSubmitFormData(),

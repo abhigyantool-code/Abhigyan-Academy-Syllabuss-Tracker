@@ -142,18 +142,12 @@ export function validateNewPinStrength(newPin: string, currentPin?: string): { v
 
   const trimmed = newPin.trim();
 
-  if (!/^\d{4,8}$/.test(trimmed)) {
-    return { valid: false, error: 'New PIN must be between 4 and 8 numeric digits.' };
+  if (!/^\d{4}$/.test(trimmed)) {
+    return { valid: false, error: 'New PIN must be exactly 4 numeric digits.' };
   }
 
   if (currentPin && safeCompare(trimmed, currentPin.trim())) {
     return { valid: false, error: 'New PIN must be different from your current PIN.' };
-  }
-
-  // Reject common default/trivial PINs
-  const trivialPins = ['1234', '0000', '1111', '2222', '3333', '4444', '5555', '6666', '7777', '8888', '9999', '12345', '123456'];
-  if (trivialPins.includes(trimmed)) {
-    return { valid: false, error: 'This PIN is too common or is a default pattern. Please choose a more secure PIN.' };
   }
 
   return { valid: true };

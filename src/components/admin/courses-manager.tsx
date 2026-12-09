@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   createCourseAction,
   updateCourseAction,
@@ -26,6 +27,7 @@ interface CoursesManagerProps {
 }
 
 export function CoursesManager({ courses }: CoursesManagerProps) {
+  const router = useRouter();
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingCourse, setEditingCourse] = useState<CourseWithSettings | null>(null);
   const [editingSettings, setEditingSettings] = useState<CourseWithSettings | null>(null);
@@ -56,6 +58,7 @@ export function CoursesManager({ courses }: CoursesManagerProps) {
       setName('');
       setCode('');
       setShowAddModal(false);
+      router.refresh();
       setMsg({ text: 'Course and settings created successfully!', type: 'success' });
     } catch (err: any) {
       setMsg({ text: err.message || 'Failed to create course', type: 'error' });
@@ -73,6 +76,7 @@ export function CoursesManager({ courses }: CoursesManagerProps) {
         active: editingCourse.active,
       });
       setEditingCourse(null);
+      router.refresh();
       setMsg({ text: 'Course details updated successfully!', type: 'success' });
     } catch (err: any) {
       setMsg({ text: err.message || 'Failed to update course', type: 'error' });
@@ -82,6 +86,7 @@ export function CoursesManager({ courses }: CoursesManagerProps) {
   const handleToggleActive = async (id: string, current: boolean) => {
     try {
       await toggleCourseActiveAction(id, !current);
+      router.refresh();
       setMsg({ text: `Course ${!current ? 'activated' : 'deactivated'}.`, type: 'success' });
     } catch (err: any) {
       setMsg({ text: err.message || 'Toggle failed', type: 'error' });

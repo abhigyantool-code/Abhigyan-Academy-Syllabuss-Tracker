@@ -63,20 +63,20 @@ describe('BUG-031 & BUG-032 Security Hardening & Remediation Tests', () => {
   });
 
   describe('Student PIN Strength Validation (validateNewPinStrength)', () => {
-    it('should accept strong 4 to 8 digit numeric PINs', () => {
+    it('should accept exactly 4-digit numeric PINs and reject other lengths', () => {
       assert.strictEqual(validateNewPinStrength('4928').valid, true);
-      assert.strictEqual(validateNewPinStrength('849201').valid, true);
-      assert.strictEqual(validateNewPinStrength('93847291').valid, true);
+      assert.strictEqual(validateNewPinStrength('849201').valid, false);
+      assert.strictEqual(validateNewPinStrength('93847291').valid, false);
     });
 
-    it('should reject PINs shorter than 4 digits or longer than 8 digits', () => {
+    it('should reject PINs shorter than 4 digits or longer than 4 digits', () => {
       const short = validateNewPinStrength('123');
       assert.strictEqual(short.valid, false);
-      assert.ok(short.error?.includes('between 4 and 8'));
+      assert.ok(short.error?.includes('exactly 4 numeric digits'));
 
-      const long = validateNewPinStrength('123456789');
+      const long = validateNewPinStrength('12345');
       assert.strictEqual(long.valid, false);
-      assert.ok(long.error?.includes('between 4 and 8'));
+      assert.ok(long.error?.includes('exactly 4 numeric digits'));
     });
 
     it('should reject non-numeric PINs', () => {
@@ -93,17 +93,15 @@ describe('BUG-031 & BUG-032 Security Hardening & Remediation Tests', () => {
       assert.ok(same.error?.includes('different from your current PIN'));
     });
 
-    it('should reject trivial default patterns like 1234 or 0000', () => {
+    it('should accept any 4-digit numeric PINs including 1234, 0000, and 1111', () => {
       const defaultPin = validateNewPinStrength('1234');
-      assert.strictEqual(defaultPin.valid, false);
-      assert.ok(defaultPin.error?.includes('too common or is a default pattern'));
+      assert.strictEqual(defaultPin.valid, true);
 
       const repeated = validateNewPinStrength('0000');
-      assert.strictEqual(repeated.valid, false);
-      assert.ok(repeated.error?.includes('too common or is a default pattern'));
+      assert.strictEqual(repeated.valid, true);
 
       const repeatedOne = validateNewPinStrength('1111');
-      assert.strictEqual(repeatedOne.valid, false);
+      assert.strictEqual(repeatedOne.valid, true);
     });
   });
 
@@ -580,11 +578,11 @@ describe('BUG-031 & BUG-032 Security Hardening & Remediation Tests', () => {
   });
 
   describe('Temporary PIN Generation & Default PIN Security Hardening', () => {
-    it('should generate cryptographically secure 6-digit numeric temporary PINs', () => {
+    it('should generate cryptographically secure 4-digit numeric temporary PINs', () => {
       const pin = generateTemporaryPin();
       assert.strictEqual(typeof pin, 'string');
-      assert.strictEqual(pin.length, 6);
-      assert.match(pin, /^\d{6}$/);
+      assert.strictEqual(pin.length, 4);
+      assert.match(pin, /^\d{4}$/);
     });
 
     it('should never generate trivial or sequential patterns (000000, 123456)', () => {

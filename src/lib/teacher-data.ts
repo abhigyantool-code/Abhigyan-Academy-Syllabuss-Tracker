@@ -18,6 +18,7 @@ export interface TeacherRecentEntry {
   id: string;
   class_date: string;
   status: string;
+  review_status: string;
   remarks: string | null;
   created_at: string;
   student_name: string;
@@ -27,6 +28,21 @@ export interface TeacherRecentEntry {
   topic_name: string;
   topic_seq: number;
   course_code: string;
+}
+
+export interface TeacherScheduleItem {
+  id: string;
+  day_of_week: number;
+  specific_date: string;
+  course_code: string;
+  batch: string;
+  subject_id: string;
+  subject_name: string;
+  topic_name: string;
+  start_time: string;
+  end_time: string;
+  status: string;
+  isCompleted: boolean;
 }
 
 export interface TeacherTeachingRecordItem {
@@ -68,6 +84,8 @@ export interface TeacherDashboardData {
   topics: TeacherTopicItem[];
   recentStudentLogs: TeacherRecentEntry[];
   teachingRecords?: TeacherTeachingRecordItem[];
+  todaySchedule?: TeacherScheduleItem[];
+  weeklySchedule?: TeacherScheduleItem[];
   today: string;
 }
 
@@ -308,8 +326,8 @@ export async function getTeacherDashboardData(
     });
   }
 
-  // 4. Fetch recent student logs and teacher's own teaching records
-  const [logsRes, teacherTeachingRecsRes] = await Promise.all([
+  // 4. Fetch recent student logs, teacher's own teaching records, and teacher's timetable
+  const [logsRes, teacherTeachingRecsRes, timetablesRes] = await Promise.all([
     pb.collection('entries').getList(1, 40, {
       filter: `teacher = "${teacherId}"`,
       sort: '-created',
@@ -323,6 +341,11 @@ export async function getTeacherDashboardData(
       console.error(`[TeacherData] Failed to fetch recent teaching records for teacher ${teacherId}:`, err);
       return { items: [] as any[] };
     }),
+    pb.collection('timetables').getFullList({
+      filter: `teacher = "${teacherId}" && is_holiday = false && status != "cancelled"`,
+      expand: 'course,subject,topic',
+      sort: 'day_of_week,start_time',
+    }).catch(() => [] as any[]),
   ]);
 
   const recentStudentLogs: TeacherRecentEntry[] = logsRes.items.map((r) => {
@@ -335,6 +358,7 @@ export async function getTeacherDashboardData(
       id: r.id,
       class_date: r.class_date || '',
       status: r.status,
+      review_status: r.review_status || 'auto',
       remarks: r.remarks || null,
       created_at: r.created,
       student_name: student?.name || 'Unknown Student',
@@ -368,6 +392,32 @@ export async function getTeacherDashboardData(
     };
   });
 
+  const todayDow = new Date(`${today}T12:00:00+05:30`).getUTCDay(); // 0=Sun..6=Sat
+  const completedTodaySubjects = new Set(
+    teacherTeachingRecsRes.items
+      .filter((tr: any) => !tr.is_voided && tr.status === 'completed' && String(tr.session_date || '').split(' ')[0] === today)
+      .map((tr: any) => tr.subject)
+  );
+
+  const weeklySchedule: TeacherScheduleItem[] = timetablesRes.map((t: any) => ({
+    id: t.id,
+    day_of_week: Number(t.day_of_week || 1),
+    specific_date: t.specific_date || '',
+    course_code: (t.expand as any)?.course?.code || '',
+    batch: t.batch || '',
+    subject_id: t.subject || '',
+    subject_name: (t.expand as any)?.subject?.name || 'Subject',
+    topic_name: (t.expand as any)?.topic?.name || '',
+    start_time: t.start_time || '',
+    end_time: t.end_time || '',
+    status: t.status || 'scheduled',
+    isCompleted: completedTodaySubjects.has(t.subject),
+  }));
+
+  const todaySchedule = weeklySchedule.filter(
+    (item) => item.specific_date === today || (!item.specific_date && item.day_of_week === todayDow)
+  );
+
   return {
     teacher: {
       id: teacher.id,
@@ -380,6 +430,8 @@ export async function getTeacherDashboardData(
     topics,
     recentStudentLogs,
     teachingRecords,
+    todaySchedule,
+    weeklySchedule,
     today,
   };
 }

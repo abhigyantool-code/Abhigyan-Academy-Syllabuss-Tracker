@@ -2,6 +2,7 @@ import React from 'react';
 import { getFacultySession } from '@/lib/session';
 import { redirect } from 'next/navigation';
 import { getTeacherDashboardData } from '@/lib/teacher-data';
+import { getPbClient, validateActiveTeacher } from '@/lib/pb';
 import { TeacherPortalClient } from '@/components/teacher/teacher-portal-client';
 
 export const metadata = {
@@ -18,9 +19,13 @@ interface TeacherPageProps {
 export default async function TeacherPage({ searchParams }: TeacherPageProps) {
   const session = await getFacultySession();
 
-  // If no faculty session, redirect to login
+  // If no faculty session or teacher is no longer active/valid, redirect to login
   if (!session || session.role !== 'faculty' || !session.teacherId) {
     redirect('/teacher/login');
+  }
+  const isTeacherValid = await validateActiveTeacher(session.teacherId);
+  if (!isTeacherValid) {
+    redirect('/teacher/login?error=account_inactive');
   }
 
   const resolvedParams = await searchParams;
@@ -32,7 +37,7 @@ export default async function TeacherPage({ searchParams }: TeacherPageProps) {
     redirect('/teacher/login');
   }
 
-  const mustChangePin = Boolean(session.mustChangePin || resolvedParams.mustChangePin === 'true');
+  const mustChangePin = false;
 
   return (
     <TeacherPortalClient

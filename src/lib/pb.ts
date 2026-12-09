@@ -74,4 +74,15 @@ export async function getPbClient(): Promise<PocketBase> {
   return authPromise;
 }
 
+export async function validateActiveTeacher(teacherId: string): Promise<boolean> {
+  if (!teacherId) return false;
+  try {
+    const pb = await getPbClient();
+    const teacher = await pb.collection('teachers').getOne(teacherId);
+    return Boolean(teacher && teacher.active === true);
+  } catch {
+    return false;
+  }
+}
+
 export { PB_URL };

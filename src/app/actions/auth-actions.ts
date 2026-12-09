@@ -110,8 +110,8 @@ export async function teacherLoginAction(
       }
     }
 
-    // Create session
-    const mustRotatePin = pin.trim() === '1234' || Boolean(verification.isTemporary);
+    // Create session (no mandatory first-login PIN rotation)
+    const mustRotatePin = false;
     await createSession({
       userId: teacher.id,
       role: 'faculty',
@@ -380,6 +380,21 @@ export async function changeStudentPinAction(
   currentPin: string,
   newPin: string
 ): Promise<{ success: boolean; error?: string }> {
+  const session = await getSession();
+  if (!session || session.role !== 'admin') {
+    return { success: false, error: 'PIN changes are managed by the Administrator.' };
+  }
+  void currentPin;
+  void newPin;
+  void studentIdentifier;
+  return { success: false, error: 'Use the Admin Panel to reset student PINs.' };
+}
+
+async function _legacyChangeStudentPinDisabled(
+  studentIdentifier: string,
+  currentPin: string,
+  newPin: string
+): Promise<{ success: boolean; error?: string }> {
   if (!studentIdentifier || !currentPin || !newPin) {
     return { success: false, error: 'All fields are required.' };
   }
@@ -545,6 +560,12 @@ export async function changeStudentPinAction(
 export const changeStudentPin = changeStudentPinAction;
 
 export async function updateTeacherPinAction(oldPin: string, newPin: string) {
+  void oldPin;
+  void newPin;
+  throw new Error('PIN changes are managed by the Administrator.');
+}
+
+async function _legacyUpdateTeacherPinActionDisabled(oldPin: string, newPin: string) {
   const session = await getFacultySession();
   if (!session || session.role !== 'faculty' || !session.teacherId) {
     throw new Error('Unauthorized. Faculty session required.');
@@ -724,8 +745,8 @@ export async function studentLoginAction(
       }
     }
 
-    // Create student session
-    const mustRotatePin = pin.trim() === '1234' || Boolean(verification.isTemporary);
+    // Create student session (no mandatory first-login PIN rotation)
+    const mustRotatePin = false;
     await createSession({
       userId: student.id,
       role: 'student',
@@ -749,4 +770,53 @@ export async function studentLoginAction(
     console.error('studentLoginAction error:', err);
     return { success: false, error: 'An unexpected authentication error occurred. Please try again.' };
   }
+}
+
+export async function verifyStudentSubmissionAction(entryId: string) {
+  const session = await getFacultySession();
+  if (!session || session.role !== 'faculty' || !session.teacherId) {
+    throw new Error('Unauthorized. Faculty session required.');
+  }
+
+  if (!entryId || typeof entryId !== 'string') {
+    throw new Error('Valid submission ID is required.');
+  }
+
+  const pb = await getPbClient();
+  const entry = await pb.collection('entries').getOne(entryId);
+  if (!entry) {
+    throw new Error('Student submission not found.');
+  }
+
+  // Verify teacher is authorized for this submission (assigned to subject or listed as teacher)
+  const teacherSubjects = await pb.collection('teacher_subjects').getFullList({
+    filter: `teacher = "${session.teacherId}"`,
+  });
+  const assignedSubjectIds = new Set(teacherSubjects.map((ts) => ts.subject));
+  if (entry.teacher !== session.teacherId && !assignedSubjectIds.has(entry.subject)) {
+    throw new Error('Forbidden: You are not assigned to this student submission.');
+  }
+
+  if (entry.review_status === 'approved' || entry.review_status === 'CLEARED') {
+    throw new Error('This submission is already verified.');
+  }
+
+  const verifiedAt = new Date().toISOString();
+  await pb.collection('entries').update(entryId, {
+    review_status: 'approved',
+  });
+
+  await logAudit({
+    actorLabel: `Teacher: ${session.name || session.teacherId}`,
+    action: 'TEACHER_VERIFY_SUBMISSION',
+    entity: 'entries',
+    entityId: entryId,
+    before: { review_status: entry.review_status },
+    after: { review_status: 'approved', verifiedBy: session.name, teacherId: session.teacherId, verifiedAt },
+  });
+
+  revalidatePath('/teacher');
+  revalidatePath('/student');
+  revalidatePath('/admin');
+  return { success: true, verifiedAt };
 }

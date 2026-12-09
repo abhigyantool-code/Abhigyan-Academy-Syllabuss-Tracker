@@ -153,9 +153,24 @@ export async function getActiveCourses(): Promise<DashboardCourse[]> {
   }
 }
 
-export async function getDashboardData(courseId?: string) {
+export async function getDashboardData(courseId?: string, teacherId?: string) {
   try {
-    const courses = await getActiveCourses();
+    const pb = await getPbClient();
+    let courses = await getActiveCourses();
+
+    let assignedSubjectIds: Set<string> | null = null;
+    if (teacherId) {
+      const tsList = await pb.collection('teacher_subjects').getFullList({
+        filter: `teacher = "${teacherId}"`,
+        expand: 'subject',
+      });
+      assignedSubjectIds = new Set(tsList.map((ts) => ts.subject));
+      const assignedCourseIds = new Set(
+        tsList.map((ts) => (ts.expand as any)?.subject?.course).filter(Boolean)
+      );
+      courses = courses.filter((c) => assignedCourseIds.has(c.id));
+    }
+
     if (courses.length === 0) {
       return null;
     }
@@ -163,7 +178,6 @@ export async function getDashboardData(courseId?: string) {
     const selectedCourse = courses.find((c) => c.id === courseId) || courses[0];
   const cId = selectedCourse.id;
   const today = getTodayIST();
-  const pb = await getPbClient();
 
   // Calculate 7-day bounds and month prefix for pacing metrics
   const now = new Date();
@@ -188,7 +202,9 @@ export async function getDashboardData(courseId?: string) {
   const teachingRecordsPromise = pb
     .collection('teaching_records')
     .getFullList({
-      filter: `course = "${cId}" && is_voided = false`,
+      filter: teacherId
+        ? `course = "${cId}" && teacher = "${teacherId}" && is_voided = false`
+        : `course = "${cId}" && is_voided = false`,
       expand: 'teacher',
     })
     .catch((err) => {
@@ -196,11 +212,11 @@ export async function getDashboardData(courseId?: string) {
       return [] as any[];
     });
 
-  // All teaching records across the academy for pacing and cross-course analytics
+  // All teaching records across the academy (or scoped to teacher) for pacing and cross-course analytics
   const allTeachingRecordsPromise = pb
     .collection('teaching_records')
     .getFullList({
-      filter: `is_voided = false`,
+      filter: teacherId ? `teacher = "${teacherId}" && is_voided = false` : `is_voided = false`,
       expand: 'teacher,course,subject,topic',
       sort: '-session_date',
     })
@@ -211,13 +227,13 @@ export async function getDashboardData(courseId?: string) {
 
   // All topics and subjects across the academy for cross-class comparison
   const [
-    subjects,
-    topics,
-    courseEntries,
+    rawSubjects,
+    rawTopics,
+    rawCourseEntries,
     teacherSubjects,
     courseTeachingRecords,
     allTeachingRecords,
-    allCoursesTopics,
+    rawAllCoursesTopics,
   ] = await Promise.all([
     pb.collection('subjects').getFullList({ filter: `course = "${cId}"`, sort: 'sort_order' }),
     pb.collection('topics').getFullList({
@@ -228,7 +244,7 @@ export async function getDashboardData(courseId?: string) {
       filter: `course = "${cId}" && review_status != "rejected" && review_status != "VIOLATION"`,
     }),
     pb.collection('teacher_subjects').getFullList({
-      filter: `subject.course = "${cId}"`,
+      filter: teacherId ? `subject.course = "${cId}" && teacher = "${teacherId}"` : `subject.course = "${cId}"`,
       expand: 'teacher',
     }),
     teachingRecordsPromise,
@@ -241,6 +257,19 @@ export async function getDashboardData(courseId?: string) {
       return [] as any[];
     }),
   ]);
+
+  const subjects = assignedSubjectIds
+    ? rawSubjects.filter((s) => assignedSubjectIds!.has(s.id))
+    : rawSubjects;
+  const topics = assignedSubjectIds
+    ? rawTopics.filter((t) => assignedSubjectIds!.has(t.subject))
+    : rawTopics;
+  const courseEntries = teacherId
+    ? rawCourseEntries.filter((e) => e.teacher === teacherId || assignedSubjectIds?.has(e.subject))
+    : rawCourseEntries;
+  const allCoursesTopics = assignedSubjectIds
+    ? rawAllCoursesTopics.filter((t) => assignedSubjectIds!.has(t.subject))
+    : rawAllCoursesTopics;
 
   // Genuine teaching records for selected course (filter test teachers on genuine courses)
   const isSelectedTestCourse = isTestCourse(selectedCourse);
@@ -501,6 +530,9 @@ export async function getDashboardData(courseId?: string) {
   }
 
   for (const top of allCoursesTopics) {
+    if (teacherId && assignedSubjectIds && !assignedSubjectIds.has(top.subject)) {
+      continue;
+    }
     const courseId = (top.expand as any)?.subject?.course;
     if (courseId && topicsByCourse.has(courseId)) {
       const stat = topicsByCourse.get(courseId)!;
@@ -552,6 +584,9 @@ export async function getDashboardData(courseId?: string) {
 
   const teacherScorecard: TeacherScorecardItem[] = [];
   for (const tea of teachers) {
+    if (teacherId && tea.id !== teacherId) {
+      continue;
+    }
     if (!isTestCourse(selectedCourse) && isTestAccount(tea.name, tea.phone)) {
       continue;
     }
@@ -704,6 +739,117 @@ export async function getDashboardData(courseId?: string) {
     };
   });
 
+    let teacherSchedule: {
+      todayDow: number;
+      weekDates: Array<{ dayOfWeek: number; date: string; label: string }>;
+      weeklySchedule: Array<{
+        id: string;
+        day_of_week: number;
+        specific_date: string;
+        date: string;
+        course_code: string;
+        batch: string;
+        subject_id: string;
+        subject_name: string;
+        topic_id: string;
+        topic_name: string;
+        start_time: string;
+        end_time: string;
+        durationMinutes: number;
+        isCompleted: boolean;
+      }>;
+      totalTeachingHours: number;
+      teachingMinutesByDate: Record<string, number>;
+    } | null = null;
+
+    if (teacherId) {
+      const todayD = new Date(`${today}T12:00:00+05:30`);
+      const todayDow = todayD.getUTCDay();
+      const diffToMonday = todayDow === 0 ? 6 : todayDow - 1;
+      const monday = new Date(todayD);
+      monday.setUTCDate(todayD.getUTCDate() - diffToMonday);
+
+      const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+      const weekDates = dayNames.map((label, idx) => {
+        const d = new Date(monday);
+        d.setUTCDate(monday.getUTCDate() + idx);
+        return {
+          dayOfWeek: idx + 1,
+          date: d.toISOString().slice(0, 10),
+          label,
+        };
+      });
+      const dateByDow = new Map(weekDates.map((w) => [w.dayOfWeek, w.date]));
+
+      const activeRecords = allTeachingRecords.filter(
+        (tr: any) => !tr.is_voided && tr.status === 'completed'
+      );
+
+      const teachingMinutesByDate: Record<string, number> = {};
+      for (const tr of activeRecords) {
+        const d = String(tr.session_date || '').split(' ')[0];
+        if (d) {
+          teachingMinutesByDate[d] = (teachingMinutesByDate[d] || 0) + Number(tr.duration_minutes || 60);
+        }
+      }
+
+      const ttRes = await pb
+        .collection('timetables')
+        .getFullList({
+          filter: `teacher = "${teacherId}" && is_holiday = false && status != "cancelled"`,
+          expand: 'course,subject,topic',
+          sort: 'day_of_week,start_time',
+        })
+        .catch(() => [] as any[]);
+
+      const totalMinutes = activeRecords.reduce(
+        (sum: number, tr: any) => sum + Number(tr.duration_minutes || 60),
+        0
+      );
+
+      teacherSchedule = {
+        todayDow,
+        weekDates,
+        weeklySchedule: ttRes.map((t: any) => {
+          const dow = Number(t.day_of_week || 1);
+          const itemDate = t.specific_date || dateByDow.get(dow) || today;
+          const isCompleted = activeRecords.some((tr: any) => {
+            const trDate = String(tr.session_date || '').split(' ')[0];
+            if (trDate !== itemDate || tr.subject !== t.subject) return false;
+            if (t.topic) return tr.topic === t.topic;
+            return true;
+          });
+          let durationMinutes = 60;
+          if (t.start_time && t.end_time) {
+            const [sh, sm] = String(t.start_time).split(':').map(Number);
+            const [eh, em] = String(t.end_time).split(':').map(Number);
+            if (!Number.isNaN(sh) && !Number.isNaN(eh)) {
+              const diff = (eh * 60 + (em || 0)) - (sh * 60 + (sm || 0));
+              if (diff > 0) durationMinutes = diff;
+            }
+          }
+          return {
+            id: t.id,
+            day_of_week: dow,
+            specific_date: t.specific_date || '',
+            date: itemDate,
+            course_code: (t.expand as any)?.course?.code || '',
+            batch: t.batch || '',
+            subject_id: t.subject || '',
+            subject_name: (t.expand as any)?.subject?.name || 'Subject',
+            topic_id: t.topic || '',
+            topic_name: (t.expand as any)?.topic?.name || '',
+            start_time: t.start_time || '',
+            end_time: t.end_time || '',
+            durationMinutes,
+            isCompleted,
+          };
+        }),
+        totalTeachingHours: Number((totalMinutes / 60).toFixed(1)),
+        teachingMinutesByDate,
+      };
+    }
+
     return {
       courses,
       selectedCourse,
@@ -716,6 +862,7 @@ export async function getDashboardData(courseId?: string) {
       teacherScorecard,
       timelineData,
       teachingSessions,
+      teacherSchedule,
       today,
     };
   } catch (err) {

@@ -1,6 +1,10 @@
 import React from 'react';
 import { requireAccess } from '@/lib/auth-guard';
+import { validateActiveTeacher } from '@/lib/pb';
+import { redirect } from 'next/navigation';
 import { getDashboardData } from '@/lib/dashboard-data';
+import { getAdminExecutiveDashboardData } from '@/lib/admin-executive-data';
+import { AdminExecutiveDashboard } from '@/components/dashboard/admin-executive-dashboard';
 import { NeumorphicShell } from '@/components/dashboard/neumorphic-shell';
 import { BrandHeader } from '@/components/dashboard/brand-header';
 import { StudyAssistantBar } from '@/components/dashboard/study-assistant-bar';
@@ -11,6 +15,7 @@ import { FlipClock } from '@/components/dashboard/flip-clock';
 import { CourseContextBar } from '@/components/dashboard/course-context-bar';
 import { MetricsGrid } from '@/components/dashboard/metrics-grid';
 import { CurriculumDrawer } from '@/components/dashboard/curriculum-drawer';
+import { TeacherStudyAndSchedule } from '@/components/dashboard/teacher-study-and-schedule';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,13 +24,27 @@ interface DashboardPageProps {
 }
 
 export default async function DashboardPage({ searchParams }: DashboardPageProps) {
-  // Enforce session access: requires Faculty or Administrator
+  // Enforce session access: requires Faculty (scoped to teacher) or Administrator (academy-wide)
   const access = await requireAccess('dashboard');
+  const scopedTeacherId =
+    access.user?.role === 'faculty' ? access.user.teacherId : undefined;
+
+  if (scopedTeacherId) {
+    const isTeacherValid = await validateActiveTeacher(scopedTeacherId);
+    if (!isTeacherValid) {
+      redirect('/teacher/login?error=account_inactive');
+    }
+  }
 
   const resolvedParams = await searchParams;
   const courseId = resolvedParams.course;
 
-  const data = await getDashboardData(courseId);
+  if (access.user?.role !== 'faculty') {
+    const adminData = await getAdminExecutiveDashboardData(courseId);
+    return <AdminExecutiveDashboard data={adminData} />;
+  }
+
+  const data = await getDashboardData(courseId, scopedTeacherId);
 
   if (!data) {
     return (
@@ -74,15 +93,28 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
           {/* 1. AI Study Assistant Ask Bar (26px radius) */}
           <StudyAssistantBar topics={topicProgress} />
 
-          {/* 2. "Your study plan today" (Header + 5 Pill Columns) */}
-          <StudyPlanPills topics={topicProgress} today={today} />
-
-          {/* 3. "Recommended activities" (3 Photo Cards) */}
-          <RecommendedActivities
-            overdueCount={overviewMetrics.overdueCount}
-            totalTopics={overviewMetrics.totalTopics}
-            coveredTopics={overviewMetrics.coveredTopics}
-          />
+          {/* 2 & 3. Study Plan + Recommended Activities + Synced Schedule (Teacher) */}
+          {data.teacherSchedule ? (
+            <TeacherStudyAndSchedule
+              today={today}
+              weekDates={data.teacherSchedule.weekDates}
+              weeklySchedule={data.teacherSchedule.weeklySchedule}
+              totalTeachingHours={data.teacherSchedule.totalTeachingHours}
+              teachingMinutesByDate={data.teacherSchedule.teachingMinutesByDate}
+              overdueCount={overviewMetrics.overdueCount}
+              totalTopics={overviewMetrics.totalTopics}
+              coveredTopics={overviewMetrics.coveredTopics}
+            />
+          ) : (
+            <>
+              <StudyPlanPills topics={topicProgress} today={today} />
+              <RecommendedActivities
+                overdueCount={overviewMetrics.overdueCount}
+                totalTopics={overviewMetrics.totalTopics}
+                coveredTopics={overviewMetrics.coveredTopics}
+              />
+            </>
+          )}
         </div>
 
         {/* Right Column (~40.7% width) */}

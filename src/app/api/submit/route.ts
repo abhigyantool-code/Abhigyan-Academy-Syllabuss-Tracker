@@ -69,12 +69,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (session.role === 'student' && session.mustChangePin) {
-      return NextResponse.json(
-        { error: 'Mandatory PIN change required: Please update your temporary PIN before submitting class records.' },
-        { status: 403 }
-      );
-    }
+    // Mandatory PIN change guard removed per updated PIN policy
 
     // 3. Zod Validation
     const parseResult = submitEntrySchema.safeParse(body);

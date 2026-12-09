@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   createStudentAction,
   updateStudentAction,
@@ -31,6 +32,7 @@ interface StudentsManagerProps {
 }
 
 export function StudentsManager({ students, courses }: StudentsManagerProps) {
+  const router = useRouter();
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingStudent, setEditingStudent] = useState<StudentItem | null>(null);
   const [showBulkModal, setShowBulkModal] = useState(false);
@@ -51,6 +53,22 @@ export function StudentsManager({ students, courses }: StudentsManagerProps) {
   const [name, setName] = useState('');
   const [selectedCourses, setSelectedCourses] = useState<string[]>([]);
 
+  const computeNextRollNo = (courseId: string) => {
+    const course = courses.find((c) => c.id === courseId);
+    if (!course) return '';
+    const prefix = (course.code || course.name).toUpperCase().replace(/[^A-Z0-9_]/g, '');
+    const regex = new RegExp(`^${prefix}-(\\d+)$`, 'i');
+    let maxNum = 0;
+    for (const s of students) {
+      const m = (s.roll_no || '').match(regex);
+      if (m) {
+        const n = parseInt(m[1], 10);
+        if (n > maxNum) maxNum = n;
+      }
+    }
+    return `${prefix}-${String(maxNum + 1).padStart(2, '0')}`;
+  };
+
   const handleCreateStudent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!rollNo.trim() || !name.trim()) return;
@@ -60,6 +78,7 @@ export function StudentsManager({ students, courses }: StudentsManagerProps) {
       setName('');
       setSelectedCourses([]);
       setShowAddModal(false);
+      router.refresh();
       setMsg({
         text: `Student "${name}" (${rollNo}) created! Temporary PIN: ${res.temporaryPin}`,
         type: 'success',
@@ -292,13 +311,15 @@ export function StudentsManager({ students, courses }: StudentsManagerProps) {
             <h3 className="text-base font-bold text-white">Enroll New Student</h3>
             <form onSubmit={handleCreateStudent} className="space-y-3">
               <div>
-                <label className="text-xs font-semibold text-slate-400 block mb-1">Roll Number</label>
+                <label className="text-xs font-semibold text-slate-400 block mb-1">
+                  Roll Number <span className="text-[10px] text-emerald-400">(Auto-generated from course)</span>
+                </label>
                 <input
                   type="text"
                   required
                   value={rollNo}
                   onChange={(e) => setRollNo(e.target.value)}
-                  placeholder="e.g. ABG-2026-015"
+                  placeholder="Select a course below to auto-generate"
                   className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white font-mono uppercase focus:outline-none focus:border-indigo-500"
                 />
               </div>
@@ -322,11 +343,17 @@ export function StudentsManager({ students, courses }: StudentsManagerProps) {
                       <input
                         type="checkbox"
                         checked={selectedCourses.includes(c.id)}
-                        onChange={() =>
-                          setSelectedCourses((prev) =>
-                            prev.includes(c.id) ? prev.filter((id) => id !== c.id) : [...prev, c.id]
-                          )
-                        }
+                        onChange={() => {
+                          const next = selectedCourses.includes(c.id)
+                            ? selectedCourses.filter((id) => id !== c.id)
+                            : [...selectedCourses, c.id];
+                          setSelectedCourses(next);
+                          if (next.length > 0) {
+                            setRollNo(computeNextRollNo(next[0]));
+                          } else {
+                            setRollNo('');
+                          }
+                        }}
                         className="rounded border-slate-800 bg-slate-900 text-indigo-600 focus:ring-0"
                       />
                       <span>

@@ -63,15 +63,15 @@ describe('BUG-003 & BUG-017: Student Privacy & Dedicated Student Portal Tests', 
       assert.equal(result.success, false);
     });
 
-    it('should enforce student PIN minimum length 4 and max 8', () => {
+    it('should enforce student PIN exact length 4 digits', () => {
       const shortPin = { ...validSubmission, pin: '123' };
       assert.equal(submitEntrySchema.safeParse(shortPin).success, false);
 
-      const longPin = { ...validSubmission, pin: '123456789' };
+      const longPin = { ...validSubmission, pin: '12345' };
       assert.equal(submitEntrySchema.safeParse(longPin).success, false);
 
-      const valid8 = { ...validSubmission, pin: '12345678' };
-      assert.equal(submitEntrySchema.safeParse(valid8).success, true);
+      const valid4 = { ...validSubmission, pin: '1234' };
+      assert.equal(submitEntrySchema.safeParse(valid4).success, true);
     });
   });
 

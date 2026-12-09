@@ -15,7 +15,9 @@ import {
   Shield,
   Users,
   ExternalLink,
+  Calendar,
 } from 'lucide-react';
+import { getTodayIST } from '@/lib/date-utils';
 import { StudentBlockingPinChange } from '@/components/student/student-blocking-pin-change';
 
 export const dynamic = 'force-dynamic';
@@ -36,7 +38,7 @@ export default async function StudentDashboardPage({ searchParams }: StudentPage
   const targetStudentId = isAdmin && resolvedParams.studentId
     ? resolvedParams.studentId
     : (access.user?.studentId || access.user?.id);
-  const mustChangePin = !isAdmin && Boolean(access.user?.mustChangePin || resolvedParams.mustChangePin === 'true');
+  const mustChangePin = false;
 
   const pb = await getPbClient();
 
@@ -303,6 +305,27 @@ export default async function StudentDashboardPage({ searchParams }: StudentPage
     }),
   ]);
 
+  const today = getTodayIST();
+
+  // Fetch Today's Classes from teaching_records for student's enrolled courses
+  const studentCourseIds = enrollments.map((en) => en.course).filter(Boolean);
+  const todaysTeachingRecords =
+    studentCourseIds.length > 0
+      ? await pb
+          .collection('teaching_records')
+          .getFullList({
+            filter: `is_voided = false && session_date = "${today}" && (${studentCourseIds
+              .map((cid) => `course = "${cid}"`)
+              .join(' || ')})`,
+            expand: 'teacher,subject,topic,course',
+            sort: '-session_date',
+          })
+          .catch((err) => {
+            console.error('[StudentPage] Failed to fetch todays classes:', err);
+            return [] as any[];
+          })
+      : [];
+
   if (!student) {
     return (
       <div className="min-h-screen bg-zinc-950 text-white flex items-center justify-center p-4">
@@ -506,6 +529,49 @@ export default async function StudentDashboardPage({ searchParams }: StudentPage
             </div>
           </div>
         )}
+
+        {/* Classes Conducted Today (from real teaching_records for enrolled courses) */}
+        <section className="bg-zinc-900/70 border border-zinc-800/80 rounded-2xl p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-white flex items-center gap-2">
+              <Calendar className="w-4 h-4 text-emerald-400" />
+              <span>Classes Conducted Today ({today})</span>
+            </h2>
+            <span className="text-[11px] font-mono text-zinc-400">
+              {todaysTeachingRecords.length} logged today
+            </span>
+          </div>
+          {todaysTeachingRecords.length === 0 ? (
+            <p className="text-xs text-zinc-400">
+              No classes logged yet for today ({today}). Use <strong>+ Log New Class Topic</strong> to submit your daily log.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {todaysTeachingRecords.map((tr: any) => (
+                <div
+                  key={tr.id}
+                  className="p-3 rounded-xl bg-zinc-950/80 border border-zinc-800 flex items-start justify-between gap-2"
+                >
+                  <div>
+                    <div className="text-xs font-bold text-white">
+                      {(tr.expand as any)?.subject?.name || 'Subject'}
+                    </div>
+                    <div className="text-[11px] text-zinc-400 mt-0.5">
+                      {(tr.expand as any)?.topic?.seq_no ? `#${(tr.expand as any).topic.seq_no} • ` : ''}
+                      {(tr.expand as any)?.topic?.name || 'Topic'}
+                    </div>
+                    <div className="text-[10px] text-zinc-500 font-mono mt-1">
+                      Faculty: {(tr.expand as any)?.teacher?.name || 'Faculty'}
+                    </div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                    {tr.status || 'completed'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
 
         {/* Profile Banner */}
         <div className="bg-gradient-to-r from-zinc-900 via-zinc-900/90 to-zinc-900 border border-zinc-800 rounded-3xl p-6 sm:p-8 shadow-2xl relative overflow-hidden">
