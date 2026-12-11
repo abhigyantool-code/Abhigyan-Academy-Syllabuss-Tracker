@@ -1259,6 +1259,7 @@ export async function deleteTimetableEntryAction(id: string) {
 }
 
 
+
 export async function updateHomeworkStatusAction(
   entryId: string,
   homeworkStatus: 'Done' | 'Pending' | 'Not Assigned'
@@ -1295,6 +1296,7 @@ export async function updateHomeworkStatusAction(
   revalidatePath('/admin');
   return { success: true };
 }
+
 
 
 export async function createStaffAction(input: {
@@ -1441,6 +1443,7 @@ export async function updateStaffAction(input: {
 }
 
 
+
 export async function toggleStaffActiveAction(id: string, active: boolean) {
   const access = await requireAccess('admin');
   if (!access.allowed) throw new Error('Unauthorized.');
@@ -1459,6 +1462,7 @@ export async function toggleStaffActiveAction(id: string, active: boolean) {
   revalidatePath('/admin');
   return { success: true };
 }
+
 
 export async function deleteStaffAction(id: string) {
   const access = await requireAccess('admin');
@@ -1479,6 +1483,70 @@ export async function deleteStaffAction(id: string) {
     action: 'DELETE_STAFF_PERMANENT',
     entity: 'staff',
     entityId: id,
+  });
+
+  revalidatePath('/admin');
+  return { success: true };
+}
+
+export async function savePayrollSnapshotAction(input: {
+  staffId: string;
+  month: string;
+  payrollMode: 'manual' | 'automatic';
+  manualPayableUnits: number;
+  payableUnits: number;
+  baseEarnings: number;
+  attendanceDeduction: number;
+  bonuses: number;
+  deductions: number;
+  current80Payout: number;
+  current20Retained: number;
+  previousRetentionReleased: number;
+  netPayable: number;
+  status: 'draft' | 'reviewed' | 'finalised' | 'paid';
+  paidDate?: string;
+  notes?: string;
+}) {
+  const access = await requireAccess('admin');
+  if (!access.allowed) throw new Error('Unauthorized.');
+
+  const pb = await getPbClient();
+  const existing = await pb
+    .collection('payroll_snapshots')
+    .getFullList({ filter: `staff = "${input.staffId}" && month = "${input.month}"` })
+    .catch(() => []);
+
+  const payload = {
+    staff: input.staffId,
+    month: input.month,
+    payroll_mode: input.payrollMode,
+    manual_payable_units: input.manualPayableUnits,
+    payable_units: input.payableUnits,
+    base_earnings: input.baseEarnings,
+    attendance_deduction: input.attendanceDeduction,
+    bonuses: input.bonuses,
+    deductions: input.deductions,
+    current_80_payout: input.current80Payout,
+    current_20_retained: input.current20Retained,
+    previous_retention_released: input.previousRetentionReleased,
+    net_payable: input.netPayable,
+    status: input.status,
+    paid_date: input.paidDate || '',
+    notes: input.notes || '',
+  };
+
+  if (existing.length > 0) {
+    await pb.collection('payroll_snapshots').update(existing[0].id, payload);
+  } else {
+    await pb.collection('payroll_snapshots').create(payload);
+  }
+
+  await logAudit({
+    actorLabel: 'Admin: Academy Director',
+    action: `PAYROLL_SNAPSHOT_${input.status.toUpperCase()}`,
+    entity: 'payroll_snapshots',
+    entityId: `${input.staffId}:${input.month}`,
+    after: payload,
   });
 
   revalidatePath('/admin');

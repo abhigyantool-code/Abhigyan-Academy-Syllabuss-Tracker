@@ -129,6 +129,7 @@ describe('Payroll Engine — 80/20 Retention, Leave & Teacher Auto-Payroll', () 
       attendance: [],
       adjustments: [],
       teachingRecords: records,
+      payrollModeOverride: 'automatic',
     });
     assert.strictEqual(res.payableUnits, 1);
     assert.strictEqual(res.baseEarnings, 1200);
@@ -158,10 +159,38 @@ describe('Payroll Engine — 80/20 Retention, Leave & Teacher Auto-Payroll', () 
       attendance: [],
       adjustments: [],
       teachingRecords: records,
+      payrollModeOverride: 'automatic',
     });
     assert.strictEqual(res.payableUnits, 3);
     assert.strictEqual(res.baseEarnings, 2400);
     assert.strictEqual(res.netPayable, 2400);
+  });
+
+  it('8. Manual Mode: Pay Per Class and Pay Per Day calculate from manualPayableUnits without teachingRecords', () => {
+    const teacher: PayrollStaffInput = {
+      id: 'stf_t3',
+      name: 'Salma Maam',
+      role: 'teacher',
+      teacher_id: 'tea_3',
+      phone: '',
+      salary_type: 'per_class',
+      base_rate: 750,
+      active: true,
+      payroll_mode: 'manual',
+    };
+    const res = calculateEmployeeMonthlyPayroll({
+      staff: teacher,
+      month: '2026-12',
+      attendance: [],
+      adjustments: [{ id: 'b1', staff_id: 'stf_t3', month: '2026-12', type: 'bonus', amount: 500, reason: 'Extra' }],
+      teachingRecords: [],
+      payrollModeOverride: 'manual',
+      manualPayableUnits: 12,
+    });
+    assert.strictEqual(res.dataSource, 'manual');
+    assert.strictEqual(res.payableUnits, 12);
+    assert.strictEqual(res.baseEarnings, 9000);
+    assert.strictEqual(res.netPayable, 9500);
   });
 
   it('7. Monthly calendar boundaries handle Feb 28/29, 30-day and 31-day months', () => {

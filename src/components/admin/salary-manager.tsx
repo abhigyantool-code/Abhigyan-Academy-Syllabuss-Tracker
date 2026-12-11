@@ -9,6 +9,7 @@ import {
   deleteStaffAction,
   recordEmployeeAttendanceAction,
   addSalaryAdjustmentAction,
+  savePayrollSnapshotAction,
 } from '@/app/actions/admin-actions';
 import { Wallet, Plus, Download, CalendarCheck, Edit2, Power, Trash2 } from 'lucide-react';
 import { calculateEmployeeMonthlyPayroll } from '@/lib/payroll-engine';
@@ -58,6 +59,26 @@ interface TeachingRecordItem {
   course_code: string;
 }
 
+interface PayrollSnapshotItem {
+  id: string;
+  staff_id: string;
+  month: string;
+  payroll_mode: 'manual' | 'automatic';
+  manual_payable_units: number;
+  payable_units: number;
+  base_earnings: number;
+  attendance_deduction: number;
+  bonuses: number;
+  deductions: number;
+  current_80_payout: number;
+  current_20_retained: number;
+  previous_retention_released: number;
+  net_payable: number;
+  status: 'draft' | 'reviewed' | 'finalised' | 'paid';
+  paid_date: string;
+  notes: string;
+}
+
 interface SalaryManagerProps {
   today: string;
   staff: StaffItem[];
@@ -65,6 +86,7 @@ interface SalaryManagerProps {
   attendance: EmpAttendanceItem[];
   adjustments: SalaryAdjustmentItem[];
   teachingRecords: TeachingRecordItem[];
+  payrollSnapshots?: PayrollSnapshotItem[];
 }
 
 export function SalaryManager({
@@ -74,10 +96,12 @@ export function SalaryManager({
   attendance,
   adjustments,
   teachingRecords,
+  payrollSnapshots = [],
 }: SalaryManagerProps) {
   const router = useRouter();
   const [selectedMonth, setSelectedMonth] = useState(today.slice(0, 7));
   const [salaryTab, setSalaryTab] = useState<'teachers' | 'staff'>('teachers');
+  const [manualUnitsDraft, setManualUnitsDraft] = useState<Record<string, string>>({});
   const [showAddStaff, setShowAddStaff] = useState(false);
   const [editingStaff, setEditingStaff] = useState<StaffItem | null>(null);
   const [showAttModal, setShowAttModal] = useState(false);
@@ -116,31 +140,40 @@ export function SalaryManager({
         emp.role === 'teacher' &&
         (emp.salary_type === 'fixed_monthly' || emp.salary_type === 'hourly');
 
+      const snapshot = payrollSnapshots.find(
+        (snap) => snap.staff_id === emp.id && snap.month === selectedMonth
+      );
+      const isLocked = snapshot?.status === 'finalised' || snapshot?.status === 'paid';
+
       const payroll = calculateEmployeeMonthlyPayroll({
         staff: emp,
         month: selectedMonth,
         attendance,
         adjustments,
         teachingRecords,
+        payrollModeOverride: snapshot?.payroll_mode,
+        manualPayableUnits: snapshot?.manual_payable_units,
       });
 
-      const basePay = needsReview ? 0 : payroll.baseEarnings;
-      const netPay = needsReview ? 0 : payroll.netPayable;
+      const basePay = needsReview ? 0 : isLocked ? snapshot.base_earnings : payroll.baseEarnings;
+      const netPay = needsReview ? 0 : isLocked ? snapshot.net_payable : payroll.netPayable;
 
       return {
         ...emp,
-        payableDays: emp.role === 'staff' ? Math.max(0, payroll.daysInMonth - payroll.absentDays) : payroll.payableUnits,
+        payableDays: emp.role === 'staff' ? Math.max(0, payroll.daysInMonth - payroll.absentDays) : (isLocked ? snapshot.payable_units : payroll.payableUnits),
         totalHours,
-        completedClasses: payroll.payableUnits,
+        completedClasses: isLocked ? snapshot.payable_units : payroll.payableUnits,
         needsReview,
         basePay,
-        bonuses: payroll.bonuses,
-        deductions: payroll.deductions + payroll.attendanceDeduction,
+        bonuses: isLocked ? snapshot.bonuses : payroll.bonuses,
+        deductions: isLocked ? snapshot.deductions : payroll.deductions + payroll.attendanceDeduction,
         netPay,
         payroll,
+        snapshot,
+        isLocked,
       };
     });
-  }, [staff, attendance, adjustments, teachingRecords, selectedMonth]);
+  }, [staff, attendance, adjustments, teachingRecords, selectedMonth, payrollSnapshots]);
 
   const handleExportSalaryJson = () => {
     const payload = {
@@ -309,7 +342,85 @@ export function SalaryManager({
                     )}
                   </td>
                   <td className="py-2 px-3 text-center font-mono border-r border-slate-800/60">
-                    {r.payableDays}d / {r.totalHours}h
+                    {r.role === 'teacher' ? (
+                      <div className="flex flex-col items-center gap-1">
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="number"
+                            min={0}
+                            disabled={r.isLocked || r.payroll.dataSource === 'automatic'}
+                            value={
+                              manualUnitsDraft[r.id] !== undefined
+                                ? manualUnitsDraft[r.id]
+                                : String(r.completedClasses)
+                            }
+                            onChange={(e) =>
+                              setManualUnitsDraft((prev) => ({ ...prev, [r.id]: e.target.value }))
+                            }
+                            className="w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-center text-white text-xs disabled:opacity-50"
+                          />
+                          {!r.isLocked && r.payroll.dataSource === 'manual' && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const units = Number(manualUnitsDraft[r.id] ?? r.completedClasses) || 0;
+                                await savePayrollSnapshotAction({
+                                  staffId: r.id,
+                                  month: selectedMonth,
+                                  payrollMode: 'manual',
+                                  manualPayableUnits: units,
+                                  payableUnits: units,
+                                  baseEarnings: units * r.base_rate,
+                                  attendanceDeduction: 0,
+                                  bonuses: r.bonuses,
+                                  deductions: r.deductions,
+                                  current80Payout: units * r.base_rate,
+                                  current20Retained: 0,
+                                  previousRetentionReleased: 0,
+                                  netPayable: Math.max(0, units * r.base_rate + r.bonuses - r.deductions),
+                                  status: r.snapshot?.status || 'draft',
+                                });
+                                router.refresh();
+                                setMsg({ text: `Saved ${units} ${r.salary_type === 'per_day' ? 'days' : 'classes'} for ${r.name}.`, type: 'success' });
+                              }}
+                              className="px-1.5 py-0.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold"
+                            >
+                              Save
+                            </button>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={r.isLocked}
+                          onClick={async () => {
+                            const nextMode = r.payroll.dataSource === 'manual' ? 'automatic' : 'manual';
+                            await savePayrollSnapshotAction({
+                              staffId: r.id,
+                              month: selectedMonth,
+                              payrollMode: nextMode,
+                              manualPayableUnits: r.snapshot?.manual_payable_units || 0,
+                              payableUnits: r.completedClasses,
+                              baseEarnings: r.basePay,
+                              attendanceDeduction: 0,
+                              bonuses: r.bonuses,
+                              deductions: r.deductions,
+                              current80Payout: r.basePay,
+                              current20Retained: 0,
+                              previousRetentionReleased: 0,
+                              netPayable: r.netPay,
+                              status: r.snapshot?.status || 'draft',
+                            });
+                            router.refresh();
+                            setMsg({ text: `${r.name} switched to ${nextMode} mode for ${selectedMonth}.`, type: 'success' });
+                          }}
+                          className="text-[10px] underline text-slate-400 hover:text-white disabled:opacity-50"
+                        >
+                          Mode: {r.payroll.dataSource === 'manual' ? 'Manual' : 'Auto'}
+                        </button>
+                      </div>
+                    ) : (
+                      <span>{r.payableDays}d / {r.totalHours}h</span>
+                    )}
                   </td>
                   {salaryTab === 'teachers' && (
                     <td className="py-2 px-3 text-center font-mono text-indigo-300 border-r border-slate-800/60">

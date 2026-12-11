@@ -218,6 +218,7 @@ export function AdminPanelClient({ initialData }: AdminPanelClientProps) {
             teachers={teachers}
             attendance={employeeAttendance}
             adjustments={salaryAdjustments}
+            payrollSnapshots={initialData.payrollSnapshots || []}
             teachingRecords={teachingRecords}
           />
         )}

@@ -11,6 +11,8 @@ export interface PayrollStaffInput {
   unpaid_deduction_rate?: number;
   /** First eligible payroll month (YYYY-MM) for 80/20 retention cycle */
   retention_start_month?: string;
+  /** Teacher payroll mode: manual (immediate) or automatic (Syllabus Tracker) */
+  payroll_mode?: 'manual' | 'automatic';
 }
 
 export interface PayrollAttendanceInput {
@@ -79,6 +81,7 @@ export interface EmployeeMonthlyPayroll {
   previousRetentionReleased: number;
   closingRetentionBalance: number;
   // Final
+  dataSource: 'manual' | 'automatic';
   netPayable: number;
   retentionLedger: RetentionLedgerEntry[];
 }
@@ -108,8 +111,18 @@ export function calculateEmployeeMonthlyPayroll(params: {
   attendance: PayrollAttendanceInput[];
   adjustments: PayrollAdjustmentInput[];
   teachingRecords: PayrollTeachingRecordInput[];
+  payrollModeOverride?: 'manual' | 'automatic';
+  manualPayableUnits?: number;
 }): EmployeeMonthlyPayroll {
-  const { staff, month, attendance, adjustments, teachingRecords } = params;
+  const {
+    staff,
+    month,
+    attendance,
+    adjustments,
+    teachingRecords,
+    payrollModeOverride,
+    manualPayableUnits,
+  } = params;
   const daysInMonth = getDaysInMonth(month);
 
   const monthAtt = attendance.filter(
@@ -129,25 +142,31 @@ export function calculateEmployeeMonthlyPayroll(params: {
   const presentDays = monthAtt.filter((a) => a.status === 'present').length;
   const absentDays = monthAtt.filter((a) => a.status === 'absent').length;
 
-  // Teacher automatic calculation from non-voided completed teaching_records
+  // Teacher calculation: Manual Mode OR Automatic Mode (from non-voided completed teaching_records)
   if (staff.role === 'teacher' && (staff.salary_type === 'per_day' || staff.salary_type === 'per_class')) {
-    const validRecords = teachingRecords.filter(
-      (r) =>
-        r.teacher_id === staff.teacher_id &&
-        !r.is_voided &&
-        r.status === 'completed' &&
-        r.session_date.startsWith(month)
-    );
-
+    const mode: 'manual' | 'automatic' = payrollModeOverride || staff.payroll_mode || 'manual';
     let payableUnits = 0;
-    if (staff.salary_type === 'per_day') {
-      const distinctDates = new Set(validRecords.map((r) => r.session_date));
-      payableUnits = distinctDates.size;
+
+    if (mode === 'manual') {
+      payableUnits = Math.max(0, Number(manualPayableUnits ?? 0));
     } else {
-      const distinctSessions = new Set(
-        validRecords.map((r) => (r.timetable_id ? `${r.session_date}:${r.timetable_id}` : r.id))
+      const validRecords = teachingRecords.filter(
+        (r) =>
+          r.teacher_id === staff.teacher_id &&
+          !r.is_voided &&
+          r.status === 'completed' &&
+          r.session_date.startsWith(month)
       );
-      payableUnits = distinctSessions.size;
+
+      if (staff.salary_type === 'per_day') {
+        const distinctDates = new Set(validRecords.map((r) => r.session_date));
+        payableUnits = distinctDates.size;
+      } else {
+        const distinctSessions = new Set(
+          validRecords.map((r) => (r.timetable_id ? `${r.session_date}:${r.timetable_id}` : r.id))
+        );
+        payableUnits = distinctSessions.size;
+      }
     }
 
     const baseEarnings = payableUnits * staff.base_rate;
@@ -176,6 +195,7 @@ export function calculateEmployeeMonthlyPayroll(params: {
       current20Retained: 0,
       previousRetentionReleased: 0,
       closingRetentionBalance: 0,
+      dataSource: mode,
       netPayable,
       retentionLedger: [],
     };
@@ -253,6 +273,7 @@ export function calculateEmployeeMonthlyPayroll(params: {
     current20Retained: currentEntry.current20Retained,
     previousRetentionReleased: currentEntry.previousRetentionReleased,
     closingRetentionBalance: currentEntry.closingRetentionBalance,
+    dataSource: 'manual',
     netPayable,
     retentionLedger: ledger,
   };

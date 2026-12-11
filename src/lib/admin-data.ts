@@ -297,11 +297,12 @@ export async function getAdminInitialData() {
   });
 
   // 10. Part 2 Collections: Timetables, Staff, Employee Attendance, Salary Adjustments
-  const [timetablesRes, staffRes, empAttendanceRes, salaryAdjRes] = await Promise.all([
+  const [timetablesRes, staffRes, empAttendanceRes, salaryAdjRes, snapshotsRes] = await Promise.all([
     pb.collection('timetables').getFullList({ expand: 'course,teacher,subject,topic' }).catch(() => [] as any[]),
     pb.collection('staff').getFullList({ sort: 'name' }).catch(() => [] as any[]),
     pb.collection('employee_attendance').getFullList({ sort: '-attendance_date' }).catch(() => [] as any[]),
     pb.collection('salary_adjustments').getFullList({ sort: '-month' }).catch(() => [] as any[]),
+    pb.collection('payroll_snapshots').getFullList({ sort: '-month' }).catch(() => [] as any[]),
   ]);
 
   const timetablesData = timetablesRes.map((t) => ({
@@ -334,6 +335,29 @@ export async function getAdminInitialData() {
     salary_type: s.salary_type || 'fixed_monthly',
     base_rate: Number(s.base_rate || 0),
     active: Boolean(s.active),
+    unpaid_deduction_rate: s.unpaid_deduction_rate !== undefined && s.unpaid_deduction_rate !== null ? Number(s.unpaid_deduction_rate) : undefined,
+    retention_start_month: s.retention_start_month || undefined,
+    payroll_mode: (s.payroll_mode as 'manual' | 'automatic') || 'manual',
+  }));
+
+  const payrollSnapshotsData = snapshotsRes.map((snap) => ({
+    id: snap.id,
+    staff_id: snap.staff,
+    month: snap.month,
+    payroll_mode: (snap.payroll_mode as 'manual' | 'automatic') || 'manual',
+    manual_payable_units: Number(snap.manual_payable_units || 0),
+    payable_units: Number(snap.payable_units || 0),
+    base_earnings: Number(snap.base_earnings || 0),
+    attendance_deduction: Number(snap.attendance_deduction || 0),
+    bonuses: Number(snap.bonuses || 0),
+    deductions: Number(snap.deductions || 0),
+    current_80_payout: Number(snap.current_80_payout || 0),
+    current_20_retained: Number(snap.current_20_retained || 0),
+    previous_retention_released: Number(snap.previous_retention_released || 0),
+    net_payable: Number(snap.net_payable || 0),
+    status: (snap.status as 'draft' | 'reviewed' | 'finalised' | 'paid') || 'draft',
+    paid_date: snap.paid_date || '',
+    notes: snap.notes || '',
   }));
 
   const empAttendanceData = empAttendanceRes.map((a) => ({
@@ -370,5 +394,6 @@ export async function getAdminInitialData() {
     staff: staffData,
     employeeAttendance: empAttendanceData,
     salaryAdjustments: salaryAdjustmentsData,
+    payrollSnapshots: payrollSnapshotsData,
   };
 }
