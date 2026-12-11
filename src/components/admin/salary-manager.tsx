@@ -129,7 +129,7 @@ export function SalaryManager({
 
       return {
         ...emp,
-        payableDays: emp.role === 'staff' ? payroll.presentDays : payroll.payableUnits,
+        payableDays: emp.role === 'staff' ? Math.max(0, payroll.daysInMonth - payroll.absentDays) : payroll.payableUnits,
         totalHours,
         completedClasses: payroll.payableUnits,
         needsReview,
