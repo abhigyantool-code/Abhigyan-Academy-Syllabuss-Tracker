@@ -76,6 +76,7 @@ export function SalaryManager({
 }: SalaryManagerProps) {
   const router = useRouter();
   const [selectedMonth, setSelectedMonth] = useState(today.slice(0, 7));
+  const [salaryTab, setSalaryTab] = useState<'teachers' | 'staff'>('teachers');
   const [showAddStaff, setShowAddStaff] = useState(false);
   const [editingStaff, setEditingStaff] = useState<StaffItem | null>(null);
   const [showAttModal, setShowAttModal] = useState(false);
@@ -234,6 +235,31 @@ export function SalaryManager({
         </div>
       </div>
 
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setSalaryTab('teachers')}
+          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+            salaryTab === 'teachers'
+              ? 'bg-indigo-600 text-white'
+              : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+          }`}
+        >
+          Teachers ({payrollRows.filter((r) => r.role === 'teacher').length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSalaryTab('staff')}
+          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+            salaryTab === 'staff'
+              ? 'bg-indigo-600 text-white'
+              : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+          }`}
+        >
+          Permanent Staff ({payrollRows.filter((r) => r.role === 'staff').length})
+        </button>
+      </div>
+
       <div className="border border-slate-800 rounded-xl overflow-x-auto bg-slate-950">
         <table className="w-full text-left border-collapse text-xs">
           <thead className="bg-slate-900/90 border-b border-slate-800 text-slate-400 uppercase text-[10.5px]">
@@ -241,7 +267,9 @@ export function SalaryManager({
               <th className="py-2.5 px-3 border-r border-slate-800/80">Employee</th>
               <th className="py-2.5 px-3 border-r border-slate-800/80">Structure & Rate</th>
               <th className="py-2.5 px-3 text-center border-r border-slate-800/80">Days / Hours</th>
-              <th className="py-2.5 px-3 text-center border-r border-slate-800/80">Classes</th>
+              {salaryTab === 'teachers' && (
+                <th className="py-2.5 px-3 text-center border-r border-slate-800/80">Classes</th>
+              )}
               <th className="py-2.5 px-3 text-right border-r border-slate-800/80">Base Salary</th>
               <th className="py-2.5 px-3 text-right border-r border-slate-800/80">Bonus / Ded.</th>
               <th className="py-2.5 px-3 text-right border-r border-slate-800/80">Net Payable</th>
@@ -249,14 +277,16 @@ export function SalaryManager({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800/60">
-            {payrollRows.length === 0 ? (
+            {payrollRows.filter((r) => (salaryTab === 'teachers' ? r.role === 'teacher' : r.role === 'staff')).length === 0 ? (
               <tr>
-                <td colSpan={8} className="py-6 text-center text-slate-500">
-                  No staff or teachers added to payroll yet.
+                <td colSpan={salaryTab === 'teachers' ? 8 : 7} className="py-6 text-center text-slate-500">
+                  No {salaryTab === 'teachers' ? 'teachers' : 'permanent staff'} added to payroll yet.
                 </td>
               </tr>
             ) : (
-              payrollRows.map((r) => (
+              payrollRows
+                .filter((r) => (salaryTab === 'teachers' ? r.role === 'teacher' : r.role === 'staff'))
+                .map((r) => (
                 <tr key={r.id} className={`hover:bg-slate-900/60 text-slate-300 ${!r.active ? 'opacity-60' : ''}`}>
                   <td className="py-2 px-3 border-r border-slate-800/60">
                     <span className="font-semibold text-white block">{r.name}</span>
@@ -277,9 +307,11 @@ export function SalaryManager({
                   <td className="py-2 px-3 text-center font-mono border-r border-slate-800/60">
                     {r.payableDays}d / {r.totalHours}h
                   </td>
-                  <td className="py-2 px-3 text-center font-mono text-indigo-300 border-r border-slate-800/60">
-                    {r.completedClasses}
-                  </td>
+                  {salaryTab === 'teachers' && (
+                    <td className="py-2 px-3 text-center font-mono text-indigo-300 border-r border-slate-800/60">
+                      {r.completedClasses}
+                    </td>
+                  )}
                   <td className="py-2 px-3 text-right font-mono border-r border-slate-800/60">
                     ₹{r.basePay.toLocaleString('en-IN')}
                   </td>
