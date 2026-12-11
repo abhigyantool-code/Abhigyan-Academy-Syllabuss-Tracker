@@ -291,25 +291,27 @@ export function WeeklyCalendar({ timetables, courses, teachers, subjects }: Week
                 </option>
               ))}
             </select>
-            <div className="grid grid-cols-2 gap-2">
-              <select
-                value={dayOfWeek}
-                onChange={(e) => setDayOfWeek(Number(e.target.value))}
-                className="bg-slate-950 border border-slate-800 rounded-lg p-2 text-white"
-              >
-                {DAYS.map((d) => (
-                  <option key={d.value} value={d.value}>
-                    {d.label}
-                  </option>
-                ))}
-              </select>
+            <div className="grid grid-cols-2 gap-2 items-center">
               <input
                 type="date"
                 value={specificDate}
-                onChange={(e) => setSpecificDate(e.target.value)}
-                placeholder="Optional specific date"
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSpecificDate(val);
+                  if (val) {
+                    const dow = new Date(`${val}T12:00:00+05:30`).getUTCDay();
+                    setDayOfWeek(dow);
+                  }
+                }}
+                required
+                aria-label="Schedule Date"
                 className="bg-slate-950 border border-slate-800 rounded-lg p-2 text-white"
               />
+              <div className="bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-300 font-semibold">
+                {specificDate
+                  ? `Day: ${DAYS.find((d) => d.value === dayOfWeek)?.label || 'Sunday'}`
+                  : 'Select a date (day auto-fills)'}
+              </div>
             </div>
             {!isHoliday && (
               <>

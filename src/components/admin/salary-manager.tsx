@@ -10,6 +10,7 @@ import {
   addSalaryAdjustmentAction,
 } from '@/app/actions/admin-actions';
 import { Wallet, Plus, Download, CalendarCheck, Edit2, Power } from 'lucide-react';
+import { calculateEmployeeMonthlyPayroll } from '@/lib/payroll-engine';
 
 interface StaffItem {
   id: string;
@@ -107,61 +108,34 @@ export function SalaryManager({
       const monthAtt = attendance.filter(
         (a) => a.staff_id === emp.id && a.attendance_date.startsWith(selectedMonth)
       );
-      const presentDays = monthAtt.filter((a) => a.status === 'present').length;
-      const halfDays = monthAtt.filter((a) => a.status === 'half_day').length;
-      const payableDays = presentDays + halfDays * 0.5;
       const totalHours = monthAtt.reduce((sum, a) => sum + (a.hours_worked || 0), 0);
-
-      const monthAdj = adjustments.filter(
-        (adj) => adj.staff_id === emp.id && adj.month === selectedMonth
-      );
-      const bonuses = monthAdj
-        .filter((a) => a.type === 'bonus' || a.type === 'incentive')
-        .reduce((s, a) => s + a.amount, 0);
-      const deductions = monthAdj
-        .filter((a) => a.type === 'deduction')
-        .reduce((s, a) => s + a.amount, 0);
-
-      const completedClasses =
-        emp.role === 'teacher' && emp.teacher_id
-          ? teachingRecords.filter(
-              (tr) =>
-                tr.teacher_id === emp.teacher_id &&
-                !tr.is_voided &&
-                tr.status === 'completed' &&
-                tr.session_date.startsWith(selectedMonth)
-            ).length
-          : 0;
 
       const needsReview =
         emp.role === 'teacher' &&
         (emp.salary_type === 'fixed_monthly' || emp.salary_type === 'hourly');
 
-      let basePay = 0;
-      if (!needsReview) {
-        if (emp.salary_type === 'per_class') {
-          basePay = completedClasses * emp.base_rate;
-        } else if (emp.salary_type === 'per_day') {
-          basePay = payableDays * emp.base_rate;
-        } else if (emp.salary_type === 'hourly') {
-          basePay = totalHours * emp.base_rate;
-        } else {
-          basePay = emp.base_rate;
-        }
-      }
+      const payroll = calculateEmployeeMonthlyPayroll({
+        staff: emp,
+        month: selectedMonth,
+        attendance,
+        adjustments,
+        teachingRecords,
+      });
 
-      const netPay = needsReview ? 0 : Math.max(0, basePay + bonuses - deductions);
+      const basePay = needsReview ? 0 : payroll.baseEarnings;
+      const netPay = needsReview ? 0 : payroll.netPayable;
 
       return {
         ...emp,
-        payableDays,
+        payableDays: payroll.payableUnits,
         totalHours,
-        completedClasses,
+        completedClasses: payroll.payableUnits,
         needsReview,
         basePay,
-        bonuses,
-        deductions,
+        bonuses: payroll.bonuses,
+        deductions: payroll.deductions,
         netPay,
+        payroll,
       };
     });
   }, [staff, attendance, adjustments, teachingRecords, selectedMonth]);
