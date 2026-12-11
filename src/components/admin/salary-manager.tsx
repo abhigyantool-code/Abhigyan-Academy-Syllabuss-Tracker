@@ -6,10 +6,11 @@ import {
   createStaffAction,
   updateStaffAction,
   toggleStaffActiveAction,
+  deleteStaffAction,
   recordEmployeeAttendanceAction,
   addSalaryAdjustmentAction,
 } from '@/app/actions/admin-actions';
-import { Wallet, Plus, Download, CalendarCheck, Edit2, Power } from 'lucide-react';
+import { Wallet, Plus, Download, CalendarCheck, Edit2, Power, Trash2 } from 'lucide-react';
 import { calculateEmployeeMonthlyPayroll } from '@/lib/payroll-engine';
 
 interface StaffItem {
@@ -350,6 +351,21 @@ export function SalaryManager({
                         }`}
                       >
                         <Power className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={async () => {
+                          if (!confirm(`Permanently remove ${r.name} and their salary/attendance entries?`)) return;
+                          await deleteStaffAction(r.id);
+                          router.refresh();
+                          setMsg({
+                            text: `${r.name} permanently removed.`,
+                            type: 'success',
+                          });
+                        }}
+                        title="Permanently Remove"
+                        className="p-1 rounded hover:bg-rose-950/60 text-rose-400 hover:text-rose-300"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </td>

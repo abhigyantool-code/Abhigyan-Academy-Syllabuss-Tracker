@@ -223,15 +223,6 @@ export function StudentDailyLogs({ today, entries, students, courses, timetables
         </div>
       </div>
 
-      {/* Non-Operating Day / Future Date Notice */}
-      {attendanceNotApplicable && (
-        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs font-medium">
-          {isSunday
-            ? `Non-Operating Day (Sunday, ${selectedDate}): Attendance is not recorded on Sundays.`
-            : `Future Date (${selectedDate}): Attendance cannot be established for future dates.`}
-        </div>
-      )}
-
       {/* Submitted Daily Logs Table */}
       <div className="space-y-2">
         <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">

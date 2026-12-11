@@ -1258,6 +1258,7 @@ export async function deleteTimetableEntryAction(id: string) {
   return { success: true };
 }
 
+
 export async function updateHomeworkStatusAction(
   entryId: string,
   homeworkStatus: 'Done' | 'Pending' | 'Not Assigned'
@@ -1294,6 +1295,7 @@ export async function updateHomeworkStatusAction(
   revalidatePath('/admin');
   return { success: true };
 }
+
 
 export async function createStaffAction(input: {
   name: string;
@@ -1438,6 +1440,7 @@ export async function updateStaffAction(input: {
   return { success: true };
 }
 
+
 export async function toggleStaffActiveAction(id: string, active: boolean) {
   const access = await requireAccess('admin');
   if (!access.allowed) throw new Error('Unauthorized.');
@@ -1451,6 +1454,31 @@ export async function toggleStaffActiveAction(id: string, active: boolean) {
     entity: 'staff',
     entityId: id,
     after: { active },
+  });
+
+  revalidatePath('/admin');
+  return { success: true };
+}
+
+export async function deleteStaffAction(id: string) {
+  const access = await requireAccess('admin');
+  if (!access.allowed) throw new Error('Unauthorized.');
+
+  const pb = await getPbClient();
+  // Clean up dependent attendance & adjustments first
+  const [attList, adjList] = await Promise.all([
+    pb.collection('employee_attendance').getFullList({ filter: `staff = "${id}"` }).catch(() => []),
+    pb.collection('salary_adjustments').getFullList({ filter: `staff = "${id}"` }).catch(() => []),
+  ]);
+  for (const a of attList) await pb.collection('employee_attendance').delete(a.id).catch(() => {});
+  for (const j of adjList) await pb.collection('salary_adjustments').delete(j.id).catch(() => {});
+  await pb.collection('staff').delete(id);
+
+  await logAudit({
+    actorLabel: 'Admin: Academy Director',
+    action: 'DELETE_STAFF_PERMANENT',
+    entity: 'staff',
+    entityId: id,
   });
 
   revalidatePath('/admin');
