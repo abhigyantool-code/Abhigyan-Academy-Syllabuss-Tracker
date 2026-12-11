@@ -272,7 +272,9 @@ export function SalaryManager({
               {salaryTab === 'teachers' && (
                 <th className="py-2.5 px-3 text-center border-r border-slate-800/80">Classes</th>
               )}
-              <th className="py-2.5 px-3 text-right border-r border-slate-800/80">Base Salary</th>
+              <th className="py-2.5 px-3 text-right border-r border-slate-800/80">
+                {salaryTab === 'teachers' ? 'Earnings' : 'Base Salary'}
+              </th>
               <th className="py-2.5 px-3 text-right border-r border-slate-800/80">Bonus / Ded.</th>
               <th className="py-2.5 px-3 text-right border-r border-slate-800/80">Net Payable</th>
               <th className="py-2.5 px-3 text-right">Actions</th>
