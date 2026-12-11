@@ -21,9 +21,11 @@ export default async function AdminPage() {
       <header className="border-b border-slate-800 bg-slate-900/90 backdrop-blur sticky top-0 z-20">
         <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-violet-600/20 border border-violet-500/30 text-violet-400 flex items-center justify-center font-black">
-              <Shield className="w-5 h-5" />
-            </div>
+            <img
+              src="/logo.jpg"
+              alt="Syllabus 360"
+              className="w-9 h-9 rounded-lg object-cover border border-slate-700 shrink-0"
+            />
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-base font-bold text-white tracking-tight">ABHIGYAN ACADEMY</h1>

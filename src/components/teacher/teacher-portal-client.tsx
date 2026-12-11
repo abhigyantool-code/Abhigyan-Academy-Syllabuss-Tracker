@@ -145,9 +145,11 @@ export function TeacherPortalClient({ data, teacherName, mustChangePin = false }
       <header className="border-b border-zinc-800/80 bg-zinc-950/80 backdrop-blur-xl sticky top-0 z-30">
         <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 text-white flex items-center justify-center font-black text-xs shadow-md shadow-indigo-600/20">
-              AA
-            </div>
+            <img
+              src="/logo.jpg"
+              alt="Syllabus 360"
+              className="w-9 h-9 rounded-xl object-cover border border-zinc-700 shadow-md shrink-0"
+            />
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-sm font-extrabold text-white tracking-tight">
