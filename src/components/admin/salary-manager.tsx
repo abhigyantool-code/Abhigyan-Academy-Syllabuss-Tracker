@@ -135,7 +135,7 @@ export function SalaryManager({
         needsReview,
         basePay,
         bonuses: payroll.bonuses,
-        deductions: payroll.deductions,
+        deductions: payroll.deductions + payroll.attendanceDeduction,
         netPay,
         payroll,
       };
