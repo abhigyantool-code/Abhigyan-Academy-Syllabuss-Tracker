@@ -129,7 +129,7 @@ export function SalaryManager({
 
       return {
         ...emp,
-        payableDays: payroll.payableUnits,
+        payableDays: emp.role === 'staff' ? payroll.presentDays : payroll.payableUnits,
         totalHours,
         completedClasses: payroll.payableUnits,
         needsReview,
@@ -228,10 +228,11 @@ export function SalaryManager({
             + Adjustment
           </button>
           <button
-            onClick={handleExportSalaryJson}
+            type="button"
+            onClick={() => window.print()}
             className="flex items-center gap-1 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-semibold px-3 py-1.5 rounded-lg"
           >
-            <Download className="w-3.5 h-3.5" /> Export JSON
+            <Download className="w-3.5 h-3.5" /> Export PDF
           </button>
         </div>
       </div>

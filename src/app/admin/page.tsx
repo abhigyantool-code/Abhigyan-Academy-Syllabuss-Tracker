@@ -44,29 +44,12 @@ export default async function AdminPage() {
             </div>
 
             <Link
-              href="/student"
-              className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors border border-slate-700"
-              title="Student Oversight & Audit Directory"
-            >
-              <GraduationCap className="w-3.5 h-3.5 text-amber-400" />
-              <span>Student Oversight</span>
-            </Link>
-
-            <Link
-              href="/submit"
-              className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors border border-slate-700"
-            >
-              <GraduationCap className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Student Form</span>
-            </Link>
-
-            <Link
               href="/api/export?type=entries&courseId=all"
               className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors border border-slate-700"
-              title="Download all entries as CSV"
+              title="Export PDF Report"
             >
               <Download className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Export CSV</span>
+              <span>Export PDF</span>
             </Link>
 
             <Link
