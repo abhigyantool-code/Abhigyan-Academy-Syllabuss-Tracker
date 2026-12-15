@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   createTeacherAction,
   updateTeacherAction,
@@ -8,7 +9,7 @@ import {
   resetTeacherPinAction,
   voidTeachingRecordAction,
 } from '@/app/actions/admin-actions';
-import { Plus, Edit2, BookOpen, KeyRound, RotateCcw, CheckCircle2 } from 'lucide-react';
+import { Plus, Edit2, BookOpen, KeyRound, RotateCcw, CheckCircle2, AlertCircle } from 'lucide-react';
 
 interface TeacherItem {
   id: string;
@@ -50,8 +51,10 @@ interface FacultyManagerProps {
 }
 
 export function FacultyManager({ teachers, subjects, teachingRecords = [] }: FacultyManagerProps) {
+  const router = useRouter();
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingTeacher, setEditingTeacher] = useState<TeacherItem | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
   const [allocatingTeacher, setAllocatingTeacher] = useState<TeacherItem | null>(null);
   const [selectedSubjectIds, setSelectedSubjectIds] = useState<string[]>([]);
   const [msg, setMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
@@ -59,6 +62,7 @@ export function FacultyManager({ teachers, subjects, teachingRecords = [] }: Fac
   // PIN Reset state
   const [pinResetTeacher, setPinResetTeacher] = useState<TeacherItem | null>(null);
   const [newPin, setNewPin] = useState('');
+  const [pinError, setPinError] = useState<string | null>(null);
   const [pinBusy, setPinBusy] = useState(false);
 
   // Void teaching record state
@@ -70,37 +74,57 @@ export function FacultyManager({ teachers, subjects, teachingRecords = [] }: Fac
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
 
+  const [createError, setCreateError] = useState<string | null>(null);
+
   const handleCreateTeacher = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
+    setCreateError(null);
     try {
       const res = await createTeacherAction(name, phone || null);
+      if (!res.success) {
+        setCreateError(res.error);
+        setMsg({ text: res.error, type: 'error' });
+        return;
+      }
       setName('');
       setPhone('');
       setShowAddModal(false);
+      router.refresh();
       setMsg({
         text: `Faculty member "${name}" added successfully! Temporary PIN: ${res.temporaryPin}`,
         type: 'success',
       });
     } catch (err: any) {
-      setMsg({ text: err.message || 'Failed to add teacher', type: 'error' });
+      const text = err?.message || 'Failed to add teacher';
+      setCreateError(text);
+      setMsg({ text, type: 'error' });
     }
   };
 
   const handleUpdateTeacher = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingTeacher) return;
+    setEditError(null);
     try {
-      await updateTeacherAction(
+      const res = await updateTeacherAction(
         editingTeacher.id,
         editingTeacher.name,
         editingTeacher.phone,
         editingTeacher.active
       );
+      if (!res.success) {
+        setEditError(res.error);
+        setMsg({ text: res.error, type: 'error' });
+        return;
+      }
       setEditingTeacher(null);
+      router.refresh();
       setMsg({ text: 'Faculty member updated!', type: 'success' });
     } catch (err: any) {
-      setMsg({ text: err.message || 'Update failed', type: 'error' });
+      const text = err?.message || 'Update failed';
+      setEditError(text);
+      setMsg({ text, type: 'error' });
     }
   };
 
@@ -112,8 +136,13 @@ export function FacultyManager({ teachers, subjects, teachingRecords = [] }: Fac
   const handleSaveAllocations = async () => {
     if (!allocatingTeacher) return;
     try {
-      await assignTeacherSubjectsAction(allocatingTeacher.id, selectedSubjectIds);
+      const res = await assignTeacherSubjectsAction(allocatingTeacher.id, selectedSubjectIds);
+      if (!res.success) {
+        setMsg({ text: res.error, type: 'error' });
+        return;
+      }
       setAllocatingTeacher(null);
+      router.refresh();
       setMsg({ text: 'Subject allocations saved successfully!', type: 'success' });
     } catch (err: any) {
       setMsg({ text: err.message || 'Allocation failed', type: 'error' });
@@ -129,21 +158,32 @@ export function FacultyManager({ teachers, subjects, teachingRecords = [] }: Fac
   const handlePinReset = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!pinResetTeacher) return;
-    if (newPin && !/^\d{4,8}$/.test(newPin)) {
-      setMsg({ text: 'PIN must be 4–8 numeric digits.', type: 'error' });
+    setPinError(null);
+    if (newPin && !/^\d{4}$/.test(newPin)) {
+      const text = 'PIN must be exactly 4 numeric digits.';
+      setPinError(text);
+      setMsg({ text, type: 'error' });
       return;
     }
     setPinBusy(true);
     try {
       const res = await resetTeacherPinAction(pinResetTeacher.id, newPin.trim() || undefined);
+      if (!res.success) {
+        setPinError(res.error);
+        setMsg({ text: res.error, type: 'error' });
+        return;
+      }
       setPinResetTeacher(null);
       setNewPin('');
+      router.refresh();
       setMsg({
         text: `PIN for ${pinResetTeacher.name} reset successfully! Temporary PIN: ${res.temporaryPin}`,
         type: 'success',
       });
     } catch (err: any) {
-      setMsg({ text: err.message || 'PIN reset failed', type: 'error' });
+      const text = err?.message || 'PIN reset failed';
+      setPinError(text);
+      setMsg({ text, type: 'error' });
     } finally {
       setPinBusy(false);
     }
@@ -161,8 +201,9 @@ export function FacultyManager({ teachers, subjects, teachingRecords = [] }: Fac
       await voidTeachingRecordAction(voidTarget.id, voidReason.trim());
       setVoidTarget(null);
       setVoidReason('');
+      router.refresh();
       setMsg({
-        text: `Teaching record for "${voidTarget.topic_name}" (${voidTarget.teacher_name}) voided successfully.`,
+        text: `Teaching record for "${voidTarget.topic_name || 'General Session (No Topic)'}" (${voidTarget.teacher_name}) voided successfully.`,
         type: 'success',
       });
     } catch (err: any) {
@@ -190,15 +231,18 @@ export function FacultyManager({ teachers, subjects, teachingRecords = [] }: Fac
       )}
 
       {/* Header */}
-      <div className="flex items-center justify-between bg-slate-900/80 border border-slate-800 p-4 rounded-xl">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/80 border border-slate-800 p-4 rounded-xl">
         <div>
-          <h3 className="text-sm font-bold text-white uppercase tracking-wider">Faculty & Subject Allocations</h3>
+          <h3 className="text-sm font-bold text-white uppercase tracking-wider">Faculty &amp; Subject Allocations</h3>
           <p className="text-xs text-slate-400">
             Assign instructors to curriculum subjects to enable cascading teacher dropdowns on the student form.
           </p>
         </div>
         <button
-          onClick={() => setShowAddModal(true)}
+          onClick={() => {
+            setCreateError(null);
+            setShowAddModal(true);
+          }}
           className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-3 py-2 rounded-lg transition-colors shadow-sm"
         >
           <Plus className="w-3.5 h-3.5" />
@@ -259,14 +303,21 @@ export function FacultyManager({ teachers, subjects, teachingRecords = [] }: Fac
                       <span>Assign</span>
                     </button>
                     <button
-                      onClick={() => { setPinResetTeacher(tea); setNewPin(''); }}
+                      onClick={() => {
+                        setPinResetTeacher(tea);
+                        setNewPin('');
+                        setPinError(null);
+                      }}
                       className="p-1 rounded hover:bg-amber-500/20 text-amber-400 hover:text-amber-300"
                       title="Reset PIN"
                     >
                       <KeyRound className="w-3.5 h-3.5" />
                     </button>
                     <button
-                      onClick={() => setEditingTeacher(tea)}
+                      onClick={() => {
+                        setEditError(null);
+                        setEditingTeacher(tea);
+                      }}
                       className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-200"
                       title="Edit Profile"
                     >
@@ -300,8 +351,8 @@ export function FacultyManager({ teachers, subjects, teachingRecords = [] }: Fac
               <tr>
                 <th className="py-2.5 px-3 w-28 border-r border-slate-800/80">Session Date</th>
                 <th className="py-2.5 px-4 border-r border-slate-800/80">Faculty Member</th>
-                <th className="py-2.5 px-3 w-36 border-r border-slate-800/80">Course & Subject</th>
-                <th className="py-2.5 px-4 border-r border-slate-800/80">Topic Endorsed</th>
+                <th className="py-2.5 px-3 w-36 border-r border-slate-800/80">Course &amp; Subject</th>
+                <th className="py-2.5 px-4 border-r border-slate-800/80">Topic Covered</th>
                 <th className="py-2.5 px-3 w-28 text-center border-r border-slate-800/80">Status</th>
                 <th className="py-2.5 px-4 border-r border-slate-800/80">Remarks / Audit Note</th>
                 <th className="py-2.5 px-3 w-32 text-right">Governance</th>
@@ -328,7 +379,8 @@ export function FacultyManager({ teachers, subjects, teachingRecords = [] }: Fac
                       <span className="text-[10px] font-mono text-indigo-400 uppercase">{tr.course_code}</span>
                     </td>
                     <td className="py-2.5 px-4 text-slate-200 border-r border-slate-800/60">
-                      #{tr.topic_seq} &bull; {tr.topic_name}
+                      {tr.topic_seq ? `#${tr.topic_seq} • ` : ''}
+                      {tr.topic_name || 'General Session (No Topic)'}
                     </td>
                     <td className="py-2.5 px-3 text-center border-r border-slate-800/60 whitespace-nowrap">
                       {tr.is_voided ? (
@@ -377,8 +429,14 @@ export function FacultyManager({ teachers, subjects, teachingRecords = [] }: Fac
           <div className="bg-slate-900 border border-slate-800 rounded-xl max-w-md w-full p-5 space-y-4 shadow-2xl">
             <h3 className="text-base font-bold text-white">Add New Faculty</h3>
             <form onSubmit={handleCreateTeacher} className="space-y-3">
+              {createError && (
+                <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-400 flex-shrink-0 mt-0.5" />
+                  <span className="font-medium leading-relaxed">{createError}</span>
+                </div>
+              )}
               <div>
-                <label className="text-xs font-semibold text-slate-400 block mb-1">Full Name & Rank</label>
+                <label className="text-xs font-semibold text-slate-400 block mb-1">Full Name &amp; Rank</label>
                 <input
                   type="text"
                   required
@@ -424,8 +482,14 @@ export function FacultyManager({ teachers, subjects, teachingRecords = [] }: Fac
           <div className="bg-slate-900 border border-slate-800 rounded-xl max-w-md w-full p-5 space-y-4 shadow-2xl">
             <h3 className="text-base font-bold text-white">Edit Faculty Profile</h3>
             <form onSubmit={handleUpdateTeacher} className="space-y-3">
+              {editError && (
+                <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-400 flex-shrink-0 mt-0.5" />
+                  <span className="font-medium leading-relaxed">{editError}</span>
+                </div>
+              )}
               <div>
-                <label className="text-xs font-semibold text-slate-400 block mb-1">Full Name & Rank</label>
+                <label className="text-xs font-semibold text-slate-400 block mb-1">Full Name &amp; Rank</label>
                 <input
                   type="text"
                   required
@@ -534,6 +598,7 @@ export function FacultyManager({ teachers, subjects, teachingRecords = [] }: Fac
           </div>
         </div>
       )}
+
       {/* PIN Reset Modal — Faculty */}
       {pinResetTeacher && (
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
@@ -543,27 +608,37 @@ export function FacultyManager({ teachers, subjects, teachingRecords = [] }: Fac
               Reset PIN — {pinResetTeacher.name}
             </h3>
             <p className="text-xs text-slate-400">
-              Enter a custom 4–8 digit numeric PIN, or leave blank to automatically generate a secure 6-digit temporary PIN.
+              Enter a custom 4-digit numeric PIN (e.g. 0000, 1234, or any 4 digits), or leave blank to automatically generate a random 4-digit PIN.
             </p>
             <form onSubmit={handlePinReset} className="space-y-3">
+              {pinError && (
+                <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-400 flex-shrink-0 mt-0.5" />
+                  <span>{pinError}</span>
+                </div>
+              )}
               <div>
                 <label className="text-xs font-semibold text-slate-400 block mb-1">
-                  New PIN (Optional — leave empty to auto-generate)
+                  New 4-Digit PIN (Optional — leave empty to auto-generate)
                 </label>
                 <input
                   type="text"
                   inputMode="numeric"
-                  maxLength={8}
+                  maxLength={4}
                   value={newPin}
-                  onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ''))}
-                  placeholder="Leave empty for auto-generated PIN"
+                  onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  placeholder="4 digits (or leave empty)"
                   className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-amber-500"
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => { setPinResetTeacher(null); setNewPin(''); }}
+                  onClick={() => {
+                    setPinResetTeacher(null);
+                    setNewPin('');
+                    setPinError(null);
+                  }}
                   className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700"
                 >
                   Cancel
@@ -590,7 +665,11 @@ export function FacultyManager({ teachers, subjects, teachingRecords = [] }: Fac
               Void Teaching Record — {voidTarget.teacher_name}
             </h3>
             <p className="text-xs text-slate-400">
-              Retracting teaching record for <strong className="text-slate-200">{voidTarget.topic_name}</strong> ({voidTarget.course_code}). Provide a mandatory audit reason (at least 10 characters).
+              Retracting teaching record for{' '}
+              <strong className="text-slate-200">
+                {voidTarget.topic_name || 'General Session (No Topic)'}
+              </strong>{' '}
+              ({voidTarget.course_code}). Provide a mandatory audit reason (at least 10 characters).
             </p>
             <form onSubmit={handleVoidRecord} className="space-y-3">
               <div>
@@ -610,7 +689,10 @@ export function FacultyManager({ teachers, subjects, teachingRecords = [] }: Fac
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => { setVoidTarget(null); setVoidReason(''); }}
+                  onClick={() => {
+                    setVoidTarget(null);
+                    setVoidReason('');
+                  }}
                   className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700"
                 >
                   Cancel

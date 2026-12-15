@@ -3,19 +3,15 @@ import assert from 'node:assert/strict';
 import { determineTopicStatus } from '../../lib/coverage-calculator';
 
 describe('Production Features — PIN Management & Health Check', () => {
-  // 1. PIN Format Validation Rules
-  describe('PIN Validation Rules (4–8 numeric digits)', () => {
-    const isValidPin = (pin: string): boolean => /^\d{4,8}$/.test(pin);
+  // 1. PIN Format Validation Rules (Contract B: exact 4 numeric digits)
+  describe('PIN Validation Rules (Exact 4 numeric digits)', () => {
+    const isValidPin = (pin: string): boolean => /^\d{4}$/.test(pin);
 
-    it('should accept valid 4-digit numeric PINs', () => {
+    it('should accept valid 4-digit numeric PINs including 0000, 1111, and 1234', () => {
       assert.equal(isValidPin('1234'), true);
       assert.equal(isValidPin('0000'), true);
+      assert.equal(isValidPin('1111'), true);
       assert.equal(isValidPin('9999'), true);
-    });
-
-    it('should accept valid 6-digit and 8-digit numeric PINs', () => {
-      assert.equal(isValidPin('123456'), true);
-      assert.equal(isValidPin('12345678'), true);
     });
 
     it('should reject PINs shorter than 4 digits', () => {
@@ -25,9 +21,11 @@ describe('Production Features — PIN Management & Health Check', () => {
       assert.equal(isValidPin('123'), false);
     });
 
-    it('should reject PINs longer than 8 digits', () => {
+    it('should reject PINs longer than 4 digits', () => {
+      assert.equal(isValidPin('12345'), false);
+      assert.equal(isValidPin('123456'), false);
+      assert.equal(isValidPin('12345678'), false);
       assert.equal(isValidPin('123456789'), false);
-      assert.equal(isValidPin('123456789012'), false);
     });
 
     it('should reject alphanumeric or special characters in PINs', () => {
@@ -124,7 +122,7 @@ describe('Production Features — PIN Management & Health Check', () => {
       assert.equal(escapeCsv(undefined), '');
     });
 
-    it('should contain required columns including Student Name, Course, Subject, Topic, Date, and Teacher Endorsement', () => {
+    it('should contain required columns including Student Name, Course, Subject, Topic, Date, and Log Status (never Teacher Endorsement Status)', () => {
       const headers = [
         'Reference ID',
         'Class Date',
@@ -138,7 +136,7 @@ describe('Production Features — PIN Management & Health Check', () => {
         'Status',
         'Remarks',
         'Review Status',
-        'Teacher Endorsement Status',
+        'Log Status',
         'Flags',
         'Logged At (UTC)',
       ];
@@ -148,7 +146,8 @@ describe('Production Features — PIN Management & Health Check', () => {
       assert.ok(headers.includes('Subject'));
       assert.ok(headers.includes('Topic Name'));
       assert.ok(headers.includes('Class Date'));
-      assert.ok(headers.includes('Teacher Endorsement Status'));
+      assert.ok(headers.includes('Log Status'));
+      assert.equal(headers.includes('Teacher Endorsement Status'), false);
     });
   });
 

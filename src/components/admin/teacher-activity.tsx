@@ -187,7 +187,8 @@ export function TeacherActivity({ teachingRecords, teachers }: TeacherActivityPr
                   </td>
                   <td className="py-2 px-3 border-r border-slate-800/60">{tr.subject_name}</td>
                   <td className="py-2 px-3 border-r border-slate-800/60">
-                    #{tr.topic_seq} • {tr.topic_name}
+                    {tr.topic_seq ? `#${tr.topic_seq} • ` : ''}
+                    {tr.topic_name || 'General Session (No Topic)'}
                   </td>
                   <td className="py-2 px-3 text-slate-400 italic border-r border-slate-800/60 max-w-[200px] break-words">
                     {tr.is_voided ? `Voided: ${tr.void_reason || '-'}` : tr.remarks || '—'}
@@ -235,7 +236,7 @@ export function TeacherActivity({ teachingRecords, teachers }: TeacherActivityPr
               <span>Void Teaching Record</span>
             </div>
             <p className="text-xs text-slate-400">
-              Voiding <strong className="text-white">{voidingRecord.topic_name}</strong> by{' '}
+              Voiding <strong className="text-white">{voidingRecord.topic_name || 'General Session (No Topic)'}</strong> by{' '}
               <strong className="text-white">{voidingRecord.teacher_name}</strong> on{' '}
               {voidingRecord.session_date}.
             </p>

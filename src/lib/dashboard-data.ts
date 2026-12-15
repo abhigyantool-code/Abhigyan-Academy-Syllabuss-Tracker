@@ -338,6 +338,7 @@ export async function getDashboardData(courseId?: string, teacherId?: string) {
 
   // Combine teaching_records (genuine completed teaching records satisfy coverage directly)
   for (const tr of validCourseTeachingRecords) {
+    if (!tr.topic) continue;
     if (!topicStatsMap.has(tr.topic)) {
       topicStatsMap.set(tr.topic, {
         covered: new Set(),
@@ -733,7 +734,7 @@ export async function getDashboardData(courseId?: string, teacherId?: string) {
       course_name: courseObj?.name || selectedCourse.name,
       subject_name: subjectObj?.name || 'Assigned Subject',
       topic_seq: topicObj?.seq_no,
-      topic_name: topicObj?.name || 'Lecture Topic',
+      topic_name: topicObj?.name || 'General Session (No Topic)',
       session_type: tr.session_type || 'lecture',
       status: tr.status || 'completed',
       remarks: tr.remarks || null,
@@ -786,6 +787,9 @@ export async function getDashboardData(courseId?: string, teacherId?: string) {
       const activeRecords = allTeachingRecords.filter(
         (tr: any) => !tr.is_voided && tr.status === 'completed'
       );
+      const completedTimetableIds = new Set(
+        activeRecords.map((tr: any) => tr.timetable_id).filter(Boolean)
+      );
 
       const teachingMinutesByDate: Record<string, number> = {};
       for (const tr of activeRecords) {
@@ -815,12 +819,7 @@ export async function getDashboardData(courseId?: string, teacherId?: string) {
         weeklySchedule: ttRes.map((t: any) => {
           const dow = Number(t.day_of_week || 1);
           const itemDate = t.specific_date || dateByDow.get(dow) || today;
-          const isCompleted = activeRecords.some((tr: any) => {
-            const trDate = String(tr.session_date || '').split(' ')[0];
-            if (trDate !== itemDate || tr.subject !== t.subject) return false;
-            if (t.topic) return tr.topic === t.topic;
-            return true;
-          });
+          const isCompleted = completedTimetableIds.has(t.id);
           let durationMinutes = 60;
           if (t.start_time && t.end_time) {
             const [sh, sm] = String(t.start_time).split(':').map(Number);
@@ -840,7 +839,7 @@ export async function getDashboardData(courseId?: string, teacherId?: string) {
             subject_id: t.subject || '',
             subject_name: (t.expand as any)?.subject?.name || 'Subject',
             topic_id: t.topic || '',
-            topic_name: (t.expand as any)?.topic?.name || '',
+            topic_name: (t.expand as any)?.topic?.name || 'General Session (No Topic)',
             start_time: t.start_time || '',
             end_time: t.end_time || '',
             durationMinutes,

@@ -7,7 +7,7 @@ import {
   updateTimetableStatusAction,
   deleteTimetableEntryAction,
 } from '@/app/actions/admin-actions';
-import { CalendarDays, Plus, Trash2, XCircle, RefreshCw } from 'lucide-react';
+import { CalendarDays, Plus, Trash2, XCircle, RefreshCw, AlertCircle } from 'lucide-react';
 
 interface TimetableItem {
   id: string;
@@ -19,6 +19,8 @@ interface TimetableItem {
   teacher_name: string;
   subject_id: string;
   subject_name: string;
+  topic_id?: string;
+  topic_name?: string;
   day_of_week: number;
   specific_date: string;
   start_time: string;
@@ -28,11 +30,19 @@ interface TimetableItem {
   notes: string;
 }
 
+interface TopicOption {
+  id: string;
+  subject_id: string;
+  name: string;
+  seq_no: number;
+}
+
 interface WeeklyCalendarProps {
   timetables: TimetableItem[];
   courses: Array<{ id: string; name: string; code: string; active?: boolean }>;
   teachers: Array<{ id: string; name: string; active?: boolean; assigned_subject_ids?: string[] }>;
   subjects: Array<{ id: string; name: string; course_id?: string; course?: string }>;
+  topics?: TopicOption[];
 }
 
 const DAYS = [
@@ -44,7 +54,13 @@ const DAYS = [
   { value: 6, label: 'Saturday' },
 ];
 
-export function WeeklyCalendar({ timetables, courses, teachers, subjects }: WeeklyCalendarProps) {
+export function WeeklyCalendar({
+  timetables,
+  courses,
+  teachers,
+  subjects,
+  topics = [],
+}: WeeklyCalendarProps) {
   const router = useRouter();
   const activeCourses = useMemo(() => courses.filter((c) => c.active !== false), [courses]);
   const activeTeachers = useMemo(() => teachers.filter((t) => t.active !== false), [teachers]);
@@ -56,6 +72,7 @@ export function WeeklyCalendar({ timetables, courses, teachers, subjects }: Week
   const [batch, setBatch] = useState('');
   const [teacherId, setTeacherId] = useState('');
   const [subjectId, setSubjectId] = useState('');
+  const [topicId, setTopicId] = useState('');
   const [dayOfWeek, setDayOfWeek] = useState(1);
   const [specificDate, setSpecificDate] = useState('');
   const [startTime, setStartTime] = useState('09:00');
@@ -63,6 +80,7 @@ export function WeeklyCalendar({ timetables, courses, teachers, subjects }: Week
   const [isHoliday, setIsHoliday] = useState(false);
   const [notes, setNotes] = useState('');
   const [msg, setMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
 
   const courseSubjects = useMemo(() => {
     const byCourse = subjects.filter((s) => (s.course_id || s.course) === courseId);
@@ -71,6 +89,13 @@ export function WeeklyCalendar({ timetables, courses, teachers, subjects }: Week
     if (!tea || !tea.assigned_subject_ids) return byCourse;
     return byCourse.filter((s) => tea.assigned_subject_ids!.includes(s.id));
   }, [subjects, courseId, teacherId, activeTeachers]);
+
+  const subjectTopics = useMemo(() => {
+    if (!subjectId) return [];
+    return topics
+      .filter((t) => t.subject_id === subjectId)
+      .sort((a, b) => a.seq_no - b.seq_no);
+  }, [topics, subjectId]);
 
   const filtered = useMemo(() => {
     return timetables.filter((t) => {
@@ -82,12 +107,26 @@ export function WeeklyCalendar({ timetables, courses, teachers, subjects }: Week
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    setModalError(null);
+    if (!isHoliday && !teacherId) {
+      setModalError('Select a teacher for this class.');
+      return;
+    }
+    if (!isHoliday && !subjectId) {
+      setModalError('Select a subject for this class.');
+      return;
+    }
+    if (!specificDate) {
+      setModalError('Select a date for this class.');
+      return;
+    }
     try {
-      await createTimetableEntryAction({
+      const res = await createTimetableEntryAction({
         courseId,
         batch,
         teacherId: isHoliday ? '' : teacherId,
         subjectId: isHoliday ? '' : subjectId,
+        topicId: isHoliday ? '' : topicId,
         dayOfWeek,
         specificDate,
         startTime: isHoliday ? '' : startTime,
@@ -96,14 +135,22 @@ export function WeeklyCalendar({ timetables, courses, teachers, subjects }: Week
         status: 'scheduled',
         notes,
       });
+      if (!res.success) {
+        setModalError(res.error);
+        setMsg({ text: res.error, type: 'error' });
+        return;
+      }
       setShowAdd(false);
       setNotes('');
+      setTopicId('');
       setSpecificDate('');
       setIsHoliday(false);
       router.refresh();
       setMsg({ text: 'Timetable entry saved.', type: 'success' });
     } catch (err: any) {
-      setMsg({ text: err?.message || 'Failed to save timetable entry.', type: 'error' });
+      const text = err?.message || 'Failed to save timetable entry.';
+      setModalError(text);
+      setMsg({ text, type: 'error' });
     }
   };
 
@@ -126,14 +173,17 @@ export function WeeklyCalendar({ timetables, courses, teachers, subjects }: Week
         <div>
           <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
             <CalendarDays className="w-4 h-4 text-indigo-400" />
-            <span>Weekly Calendar & Timetable</span>
+            <span>Weekly Calendar &amp; Timetable</span>
           </h3>
           <p className="text-xs text-slate-400">
             Sunday is always an off day. Batches without scheduled classes or marked holidays never generate absences.
           </p>
         </div>
         <button
-          onClick={() => setShowAdd(true)}
+          onClick={() => {
+            setModalError(null);
+            setShowAdd(true);
+          }}
           className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-3 py-2 rounded-lg"
         >
           <Plus className="w-3.5 h-3.5" />
@@ -175,7 +225,7 @@ export function WeeklyCalendar({ timetables, courses, teachers, subjects }: Week
             <tr>
               <th className="py-2.5 px-3 border-r border-slate-800/80">Day / Date</th>
               <th className="py-2.5 px-3 border-r border-slate-800/80">Batch</th>
-              <th className="py-2.5 px-3 border-r border-slate-800/80">Subject</th>
+              <th className="py-2.5 px-3 border-r border-slate-800/80">Subject / Topic</th>
               <th className="py-2.5 px-3 border-r border-slate-800/80">Teacher</th>
               <th className="py-2.5 px-3 border-r border-slate-800/80">Timing</th>
               <th className="py-2.5 px-3 text-center border-r border-slate-800/80">Status</th>
@@ -192,23 +242,28 @@ export function WeeklyCalendar({ timetables, courses, teachers, subjects }: Week
             ) : (
               filtered.map((t) => (
                 <tr key={t.id} className="hover:bg-slate-900/60 text-slate-300">
-                  <td className="py-2 px-3 font-mono border-r border-slate-800/60">
+                  <td className="py-2 px-3 font-mono border-r border-slate-800/60 whitespace-nowrap">
                     {t.specific_date
                       ? t.specific_date
                       : DAYS.find((d) => d.value === t.day_of_week)?.label || `Day ${t.day_of_week}`}
                   </td>
-                  <td className="py-2 px-3 font-mono text-indigo-300 border-r border-slate-800/60">
+                  <td className="py-2 px-3 font-mono text-indigo-300 border-r border-slate-800/60 whitespace-nowrap">
                     {t.course_code} {t.batch ? `(${t.batch})` : ''}
                   </td>
                   <td className="py-2 px-3 border-r border-slate-800/60">
                     {t.is_holiday ? (
                       <span className="text-amber-400 font-semibold">HOLIDAY: {t.notes || 'Off Day'}</span>
                     ) : (
-                      t.subject_name || '-'
+                      <div>
+                        <span className="font-medium text-slate-200 block">{t.subject_name || '-'}</span>
+                        <span className="text-[11px] text-slate-400">
+                          {t.topic_name || 'General Session (No Topic)'}
+                        </span>
+                      </div>
                     )}
                   </td>
                   <td className="py-2 px-3 border-r border-slate-800/60">{t.teacher_name || '-'}</td>
-                  <td className="py-2 px-3 font-mono border-r border-slate-800/60">
+                  <td className="py-2 px-3 font-mono border-r border-slate-800/60 whitespace-nowrap">
                     {t.is_holiday ? '—' : `${t.start_time || '--:--'} - ${t.end_time || '--:--'}`}
                   </td>
                   <td className="py-2 px-3 text-center border-r border-slate-800/60">
@@ -232,7 +287,11 @@ export function WeeklyCalendar({ timetables, courses, teachers, subjects }: Week
                         <button
                           onClick={async () => {
                             try {
-                              await updateTimetableStatusAction(t.id, 'cancelled');
+                              const res = await updateTimetableStatusAction(t.id, 'cancelled');
+                              if (!res.success) {
+                                setMsg({ text: res.error, type: 'error' });
+                                return;
+                              }
                               router.refresh();
                               setMsg({ text: 'Class cancelled.', type: 'success' });
                             } catch (e: any) {
@@ -249,7 +308,11 @@ export function WeeklyCalendar({ timetables, courses, teachers, subjects }: Week
                         <button
                           onClick={async () => {
                             try {
-                              await updateTimetableStatusAction(t.id, 'rescheduled');
+                              const res = await updateTimetableStatusAction(t.id, 'rescheduled');
+                              if (!res.success) {
+                                setMsg({ text: res.error, type: 'error' });
+                                return;
+                              }
                               router.refresh();
                               setMsg({ text: 'Class marked rescheduled.', type: 'success' });
                             } catch (e: any) {
@@ -265,7 +328,11 @@ export function WeeklyCalendar({ timetables, courses, teachers, subjects }: Week
                       <button
                         onClick={async () => {
                           try {
-                            await deleteTimetableEntryAction(t.id);
+                            const res = await deleteTimetableEntryAction(t.id);
+                            if (!res.success) {
+                              setMsg({ text: res.error, type: 'error' });
+                              return;
+                            }
                             router.refresh();
                             setMsg({ text: 'Schedule deleted.', type: 'success' });
                           } catch (e: any) {
@@ -293,6 +360,12 @@ export function WeeklyCalendar({ timetables, courses, teachers, subjects }: Week
             className="bg-slate-900 border border-slate-800 rounded-xl max-w-md w-full p-5 space-y-3 shadow-2xl text-xs"
           >
             <h3 className="text-sm font-bold text-white">Add Weekly Schedule or Holiday</h3>
+            {modalError && (
+              <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-400 flex-shrink-0 mt-0.5" />
+                <span className="font-medium leading-relaxed">{modalError}</span>
+              </div>
+            )}
             <label className="flex items-center gap-2 text-amber-300 font-semibold">
               <input
                 type="checkbox"
@@ -306,6 +379,7 @@ export function WeeklyCalendar({ timetables, courses, teachers, subjects }: Week
               onChange={(e) => {
                 setCourseId(e.target.value);
                 setSubjectId('');
+                setTopicId('');
               }}
               className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-white"
             >
@@ -345,6 +419,7 @@ export function WeeklyCalendar({ timetables, courses, teachers, subjects }: Week
                     onChange={(e) => {
                       setTeacherId(e.target.value);
                       setSubjectId('');
+                      setTopicId('');
                     }}
                     className="bg-slate-950 border border-slate-800 rounded-lg p-2 text-white"
                   >
@@ -357,7 +432,10 @@ export function WeeklyCalendar({ timetables, courses, teachers, subjects }: Week
                   </select>
                   <select
                     value={subjectId}
-                    onChange={(e) => setSubjectId(e.target.value)}
+                    onChange={(e) => {
+                      setSubjectId(e.target.value);
+                      setTopicId('');
+                    }}
                     className="bg-slate-950 border border-slate-800 rounded-lg p-2 text-white"
                   >
                     <option value="">
@@ -368,6 +446,25 @@ export function WeeklyCalendar({ timetables, courses, teachers, subjects }: Week
                     {courseSubjects.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-400 mb-1">
+                    Topic (Optional — leave blank for General Session)
+                  </label>
+                  <select
+                    value={topicId}
+                    onChange={(e) => setTopicId(e.target.value)}
+                    disabled={!subjectId}
+                    aria-label="Topic (Optional)"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-white disabled:opacity-50"
+                  >
+                    <option value="">General Session (No Topic)</option>
+                    {subjectTopics.map((top) => (
+                      <option key={top.id} value={top.id}>
+                        #{top.seq_no} — {top.name}
                       </option>
                     ))}
                   </select>

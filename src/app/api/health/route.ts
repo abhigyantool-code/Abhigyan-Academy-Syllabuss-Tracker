@@ -1,19 +1,29 @@
 import { NextResponse } from 'next/server';
-import { getPbClient } from '@/lib/pb';
+import { getPbClient, resetPbClient } from '@/lib/pb';
 
 export const dynamic = 'force-dynamic';
 
 const startTime = Date.now();
+const HEALTH_CHECK_TIMEOUT_MS = 4000;
 
 export async function GET() {
   let dbHealthy = false;
 
   try {
     const pb = await getPbClient();
-    const health = await pb.health.check();
+    const health = await Promise.race([
+      pb.health.check(),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('PocketBase health check timeout')), HEALTH_CHECK_TIMEOUT_MS)
+      ),
+    ]);
     dbHealthy = health.code === 200;
+    if (!dbHealthy) {
+      resetPbClient();
+    }
   } catch {
     dbHealthy = false;
+    resetPbClient();
   }
 
   const uptimeSeconds = Math.floor((Date.now() - startTime) / 1000);

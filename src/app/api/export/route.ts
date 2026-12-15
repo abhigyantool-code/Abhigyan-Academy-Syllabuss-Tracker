@@ -30,14 +30,27 @@ export async function GET(request: NextRequest) {
   const pb = await getPbClient();
 
   if (type === 'entries') {
-    const filters: string[] = [];
-    if (!isAllCourses) filters.push(`course = "${courseId}"`);
-    if (subjectId && subjectId !== 'all') filters.push(`subject = "${subjectId}"`);
-    if (startDate) filters.push(`class_date >= "${startDate}"`);
-    if (endDate) filters.push(`class_date <= "${endDate}"`);
+    const conditions: string[] = [];
+    const filterParams: Record<string, string> = {};
+    if (!isAllCourses && courseId) {
+      conditions.push('course = {:courseId}');
+      filterParams.courseId = courseId;
+    }
+    if (subjectId && subjectId !== 'all') {
+      conditions.push('subject = {:subjectId}');
+      filterParams.subjectId = subjectId;
+    }
+    if (startDate) {
+      conditions.push('class_date >= {:startDate}');
+      filterParams.startDate = startDate;
+    }
+    if (endDate) {
+      conditions.push('class_date <= {:endDate}');
+      filterParams.endDate = endDate;
+    }
 
     const entries = await pb.collection('entries').getFullList({
-      filter: filters.length > 0 ? filters.join(' && ') : undefined,
+      filter: conditions.length > 0 ? pb.filter(conditions.join(' && '), filterParams) : undefined,
       sort: '-created',
       expand: 'course,subject,topic,teacher,student',
     });
@@ -55,7 +68,7 @@ export async function GET(request: NextRequest) {
       'Status',
       'Remarks',
       'Review Status',
-      'Teacher Endorsement Status',
+      'Log Status',
       'Flags',
       'Logged At (UTC)',
     ];
@@ -67,13 +80,13 @@ export async function GET(request: NextRequest) {
       const teacher = (r.expand as any)?.teacher;
       const student = (r.expand as any)?.student;
 
-      let endorsementStatus = 'Pending Endorsement';
-      if (r.device_id === 'teacher-portal-endorse') {
-        endorsementStatus = 'Endorsed (Direct)';
+      let logStatus = 'Logged';
+      if (r.review_status === 'rejected' || r.review_status === 'VIOLATION') {
+        logStatus = 'Violation';
+      } else if (r.review_status === 'pending') {
+        logStatus = 'Flagged';
       } else if (r.review_status === 'approved' || r.review_status === 'CLEARED') {
-        endorsementStatus = 'Endorsed';
-      } else if (r.review_status === 'rejected' || r.review_status === 'VIOLATION') {
-        endorsementStatus = 'Rejected';
+        logStatus = 'Cleared';
       }
 
       return [
@@ -89,7 +102,7 @@ export async function GET(request: NextRequest) {
         r.status,
         r.remarks || '',
         r.review_status,
-        endorsementStatus,
+        logStatus,
         JSON.stringify(r.flags || []),
         r.created,
       ]
@@ -97,12 +110,13 @@ export async function GET(request: NextRequest) {
         .join(',');
     });
 
+    const safeCourseSlug = isAllCourses ? 'all' : String(courseId).replace(/[^a-zA-Z0-9_-]/g, '_');
     const csvContent = [headers.join(','), ...rows].join('\n');
     return new NextResponse(csvContent, {
       status: 200,
       headers: {
         'Content-Type': 'text/csv; charset=utf-8',
-        'Content-Disposition': `attachment; filename="entries_${isAllCourses ? 'all' : courseId}_${Date.now()}.csv"`,
+        'Content-Disposition': `attachment; filename="entries_${safeCourseSlug}_${Date.now()}.csv"`,
       },
     });
   } else if (type === 'progress' || type === 'topics') {

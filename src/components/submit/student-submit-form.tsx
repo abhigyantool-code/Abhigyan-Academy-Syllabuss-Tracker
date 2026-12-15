@@ -15,7 +15,6 @@ import {
   BookOpen,
   KeyRound,
   CheckCircle2,
-  ChevronDown,
   AlertCircle,
   RefreshCw,
   Send,
@@ -227,37 +226,37 @@ export function StudentSubmitForm({
 
         <div>
           <span className="text-[11px] font-mono uppercase bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 px-3 py-1 rounded-full font-bold tracking-wider inline-block">
-            {successData.reviewStatus === 'pending' ? 'Queued for Review' : 'Verified & Recorded'}
+            {successData.reviewStatus === 'pending' ? 'Flagged for Admin Check' : 'Logged'}
           </span>
           <h2 className="text-2xl font-black text-white tracking-tight mt-3">
-            Class Logged Successfully
+            Daily Study Log Saved
           </h2>
           <p className="text-xs text-zinc-400 mt-1">{successData.message}</p>
         </div>
 
         {/* Reference Ticket Card */}
         <div className="bg-zinc-950/80 border border-zinc-800/80 rounded-2xl p-4 text-left space-y-3 font-mono text-xs">
-          <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
-            <span className="text-zinc-500 uppercase text-[10px] tracking-wider">Reference ID</span>
-            <span className="font-bold text-amber-400 text-sm select-all">
+          <div className="flex items-center justify-between gap-2 border-b border-zinc-800 pb-2">
+            <span className="text-zinc-500 uppercase text-[10px] tracking-wider shrink-0">Reference ID</span>
+            <span className="font-bold text-amber-400 text-sm select-all truncate">
               {successData.referenceId}
             </span>
           </div>
 
-          <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
-            <span className="text-zinc-500 uppercase text-[10px]">Topic Covered</span>
-            <span className="text-zinc-200 font-sans font-semibold text-right max-w-[200px] truncate">
+          <div className="flex items-center justify-between gap-2 border-b border-zinc-800 pb-2">
+            <span className="text-zinc-500 uppercase text-[10px] shrink-0">Topic Covered</span>
+            <span className="text-zinc-200 font-sans font-semibold text-right min-w-0 max-w-[200px] truncate">
               {successData.topicName}
             </span>
           </div>
 
-          <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
-            <span className="text-zinc-500 uppercase text-[10px]">Logged Status</span>
+          <div className="flex items-center justify-between gap-2 border-b border-zinc-800 pb-2">
+            <span className="text-zinc-500 uppercase text-[10px] shrink-0">Study Status</span>
             <span className="text-emerald-400 font-bold uppercase">{successData.status}</span>
           </div>
 
-          <div className="flex items-center justify-between">
-            <span className="text-zinc-500 uppercase text-[10px]">Class Date (IST)</span>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-zinc-500 uppercase text-[10px] shrink-0">Class Date (IST)</span>
             <span className="text-zinc-400">{successData.classDate}</span>
           </div>
         </div>
@@ -312,9 +311,9 @@ export function StudentSubmitForm({
           })}
         </div>
       ) : (
-        <div className="bg-zinc-900/60 border border-zinc-800/80 px-4 py-2.5 rounded-2xl flex items-center justify-between text-xs">
-          <span className="text-zinc-400 font-medium">Enrolled Course:</span>
-          <span className="font-mono font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 rounded-lg">
+        <div className="bg-zinc-900/60 border border-zinc-800/80 px-4 py-2.5 rounded-2xl flex items-center justify-between gap-2 flex-wrap text-xs">
+          <span className="text-zinc-400 font-medium shrink-0">Enrolled Course:</span>
+          <span className="font-mono font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 rounded-lg min-w-0 truncate max-w-full">
             {currentCourse?.name} ({currentCourse?.code})
           </span>
         </div>
@@ -333,7 +332,7 @@ export function StudentSubmitForm({
             Log Today&apos;s Class Topic
           </h2>
           <p className="text-xs text-zinc-400">
-            Submit what was covered in class to confirm syllabus progress.
+            Submit what was covered in class to record your daily study log.
           </p>
         </div>
 
@@ -448,14 +447,14 @@ export function StudentSubmitForm({
             </div>
           </div>
 
-          {/* 4. Verified Student Identity Badge (Identity locked to authenticated session) */}
+          {/* 4. Student Identity Badge (Identity locked to authenticated session) */}
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-zinc-300 flex items-center justify-between">
+            <label className="text-xs font-bold text-zinc-300 flex items-center justify-between gap-2 flex-wrap">
               <span className="flex items-center gap-1.5">
                 <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-[11px] font-mono font-black">
                   4
                 </span>
-                Verified Student Identity
+                Student Identity
               </span>
               <span className="text-[11px] font-mono text-emerald-400 flex items-center gap-1">
                 <ShieldCheck className="w-3.5 h-3.5" />
@@ -464,10 +463,10 @@ export function StudentSubmitForm({
             </label>
 
             <div className="bg-zinc-950/80 border border-emerald-500/30 rounded-2xl p-4 space-y-1.5 shadow-inner">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="text-[10px] font-mono uppercase bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2.5 py-0.5 rounded-full font-bold flex items-center gap-1">
                   <ShieldCheck className="w-3 h-3 text-emerald-400" />
-                  Authenticated Cadet
+                  Authenticated Student
                 </span>
                 <span className="text-xs font-mono font-bold text-amber-400">
                   {activeStudentSession?.rollNo || initialSelection.studentRollNo || 'ENROLLED'}
@@ -548,7 +547,7 @@ export function StudentSubmitForm({
                     key={opt.id}
                     type="button"
                     onClick={() => setStatus(opt.id as 'covered' | 'partial' | 'revision')}
-                    className={`p-2.5 rounded-xl border text-left transition-all ${
+                    className={`p-2 sm:p-2.5 rounded-xl border text-left transition-all min-w-0 break-words ${
                       isSelected
                         ? opt.activeColor + ' shadow-sm'
                         : 'bg-zinc-950/60 border-zinc-800 text-zinc-400 hover:text-zinc-200'
@@ -589,12 +588,12 @@ export function StudentSubmitForm({
             {isSubmitting ? (
               <>
                 <RefreshCw className="w-4 h-4 animate-spin" />
-                <span>Verifying & Recording...</span>
+                <span>Saving Daily Log...</span>
               </>
             ) : (
               <>
                 <Send className="w-4 h-4" />
-                <span>Confirm Topic Covered</span>
+                <span>Submit Daily Study Log</span>
               </>
             )}
           </button>

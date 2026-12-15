@@ -133,7 +133,8 @@ export function safeCompare(a: string, b: string): boolean {
 }
 
 /**
- * Validates that a PIN is between 4 and 8 digits and does not use a trivial or default pattern.
+ * Validates that a PIN is exactly 4 numeric digits (/^\d{4}$/).
+ * Values like '0000', '1111', and '1234' are explicitly allowed.
  */
 export function validateNewPinStrength(newPin: string, currentPin?: string): { valid: boolean; error?: string } {
   if (!newPin || typeof newPin !== 'string') {

@@ -91,9 +91,9 @@ export function AdminPanelClient({ initialData }: AdminPanelClientProps) {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 min-w-0">
       {/* Primary Admin Navigation Tabs */}
-      <div className="flex flex-wrap items-center gap-1 border-b border-slate-800 pb-px text-xs print:hidden">
+      <div className="flex items-center gap-1 overflow-x-auto border-b border-slate-800 pb-px text-xs print:hidden">
         {navTabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -208,6 +208,7 @@ export function AdminPanelClient({ initialData }: AdminPanelClientProps) {
             courses={courses}
             teachers={teachers}
             subjects={subjects}
+            topics={topics}
           />
         )}
 

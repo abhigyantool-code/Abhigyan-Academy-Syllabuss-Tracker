@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { formatISTDateTime } from '@/lib/date-utils';
-import { History, Eye, ShieldCheck, Terminal } from 'lucide-react';
+import { History, Eye, Terminal } from 'lucide-react';
 
 interface AuditItem {
   id: string;

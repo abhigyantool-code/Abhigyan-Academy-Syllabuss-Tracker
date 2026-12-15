@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { getPbClient } from '@/lib/pb';
 import { getTodayIST, formatISTDate } from '@/lib/date-utils';
-import { BookOpen, GraduationCap, LayoutDashboard, Shield, ShieldCheck, CheckCircle2 } from 'lucide-react';
+import { GraduationCap, LayoutDashboard, Shield } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
@@ -69,7 +69,7 @@ export default async function Home() {
                 <span className="text-xs bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded font-mono">/student/login</span>
               </h2>
               <p className="text-sm text-slate-400 leading-relaxed">
-                Log daily covered topics, inspect your personal syllabus curriculum, and view verified classroom submission history.
+                Log daily covered topics, inspect your personal syllabus curriculum, and view your daily study log history.
               </p>
             </div>
             <div className="mt-6 flex items-center text-xs font-semibold">
@@ -93,7 +93,7 @@ export default async function Home() {
                 <span className="text-xs bg-sky-500/20 text-sky-300 px-2 py-0.5 rounded font-mono">/teacher</span>
               </h2>
               <p className="text-sm text-slate-400 leading-relaxed">
-                Mark lecture topics taught, review student confirmations, and view real-time syllabus coverage &amp; variance curves.
+                Mark lecture topics taught, view student daily study logs (read-only), and view real-time syllabus coverage &amp; variance curves.
               </p>
             </div>
             <div className="mt-6 flex flex-wrap items-center gap-3 text-xs font-semibold">

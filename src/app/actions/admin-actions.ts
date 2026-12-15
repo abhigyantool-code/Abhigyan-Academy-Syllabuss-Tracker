@@ -6,9 +6,37 @@ import { logAudit } from '@/lib/audit';
 import { getTodayIST, getTodayBoundsIST } from '@/lib/date-utils';
 import { revalidatePath } from 'next/cache';
 import { parseCsv } from '@/lib/csv-parser';
-import { hashPin, generateTemporaryPin, markHashAsTemporary } from '@/lib/pin-hash';
+import { hashPin, generateTemporaryPin } from '@/lib/pin-hash';
 import { validateNewPinStrength } from '@/lib/rate-limit';
 import { invalidateSubmitFormDataCache } from '@/lib/submit-data';
+import { friendlyWriteError } from '@/lib/pb-errors';
+
+const SENSITIVE_AUDIT_KEYS = new Set([
+  'pin',
+  'pin_hash',
+  'password',
+  'newpin',
+  'currentpin',
+]);
+
+function stripSensitiveFields(value: unknown, depth = 0): any {
+  if (value === null || value === undefined) return value;
+  if (depth > 8) return '[TRUNCATED]';
+  if (Array.isArray(value)) {
+    return value.map((item) => stripSensitiveFields(item, depth + 1));
+  }
+  if (typeof value === 'object') {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (SENSITIVE_AUDIT_KEYS.has(k.toLowerCase())) {
+        continue;
+      }
+      out[k] = stripSensitiveFields(v, depth + 1);
+    }
+    return out;
+  }
+  return value;
+}
 
 // -------------------------------------------------------------
 // 1. Courses & Settings Actions
@@ -23,15 +51,25 @@ export async function createCourseAction(formData: {
   code_ttl_minutes?: number;
   require_class_code?: boolean;
 }) {
-  await requireAccess('admin');
+  const access = await requireAccess('admin');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
+
   const pb = await getPbClient();
 
-  const newCourse = await pb.collection('courses').create({
-    name: formData.name.trim(),
-    code: formData.code.trim().toUpperCase(),
-    sort_order: formData.sort_order || 1,
-    active: true,
-  });
+  let newCourse: any;
+  try {
+    newCourse = await pb.collection('courses').create({
+      name: formData.name.trim(),
+      code: formData.code.trim().toUpperCase(),
+      sort_order: formData.sort_order || 1,
+      active: true,
+    });
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not create the course. Please try again.'),
+    };
+  }
 
   try {
     await pb.collection('course_settings').create({
@@ -47,7 +85,10 @@ export async function createCourseAction(formData: {
     } catch (cleanupErr) {
       console.error('Failed to cleanup orphaned course:', cleanupErr);
     }
-    throw new Error(`Failed to create course settings. Course creation reverted. Error: ${err.message}`);
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Failed to create course settings. Course creation reverted.'),
+    };
   }
 
   await logAudit({
@@ -61,7 +102,7 @@ export async function createCourseAction(formData: {
   revalidatePath('/dashboard');
   invalidateSubmitFormDataCache();
   revalidatePath('/submit');
-  return { success: true, course: newCourse };
+  return { success: true as const, course: newCourse };
 }
 
 export async function updateCourseAction(
@@ -73,16 +114,26 @@ export async function updateCourseAction(
     active: boolean;
   }
 ) {
-  await requireAccess('admin');
+  const access = await requireAccess('admin');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
+
   const pb = await getPbClient();
 
   const before = await pb.collection('courses').getOne(id).catch(() => null);
-  const updatedCourse = await pb.collection('courses').update(id, {
-    name: formData.name.trim(),
-    code: formData.code.trim().toUpperCase(),
-    sort_order: formData.sort_order,
-    active: formData.active,
-  });
+  let updatedCourse: any;
+  try {
+    updatedCourse = await pb.collection('courses').update(id, {
+      name: formData.name.trim(),
+      code: formData.code.trim().toUpperCase(),
+      sort_order: formData.sort_order,
+      active: formData.active,
+    });
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not update the course. Please try again.'),
+    };
+  }
 
   await logAudit({
     action: 'UPDATE_COURSE',
@@ -96,14 +147,23 @@ export async function updateCourseAction(
   revalidatePath('/dashboard');
   invalidateSubmitFormDataCache();
   revalidatePath('/submit');
-  return { success: true, course: updatedCourse };
+  return { success: true as const, course: updatedCourse };
 }
 
 export async function toggleCourseActiveAction(id: string, active: boolean) {
-  await requireAccess('admin');
-  const pb = await getPbClient();
+  const access = await requireAccess('admin');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
 
-  await pb.collection('courses').update(id, { active });
+  const pb = await getPbClient();
+  try {
+    await pb.collection('courses').update(id, { active });
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not update course status. Please try again.'),
+    };
+  }
+
   await logAudit({
     action: active ? 'ACTIVATE_COURSE' : 'DEACTIVATE_COURSE',
     entity: 'courses',
@@ -115,7 +175,7 @@ export async function toggleCourseActiveAction(id: string, active: boolean) {
   revalidatePath('/dashboard');
   invalidateSubmitFormDataCache();
   revalidatePath('/submit');
-  return { success: true };
+  return { success: true as const };
 }
 
 export async function updateCourseSettingsAction(
@@ -127,7 +187,9 @@ export async function updateCourseSettingsAction(
     require_class_code: boolean;
   }
 ) {
-  await requireAccess('admin');
+  const access = await requireAccess('admin');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
+
   const pb = await getPbClient();
 
   let existingSetting: any = null;
@@ -136,21 +198,28 @@ export async function updateCourseSettingsAction(
   } catch {}
 
   let updatedSetting: any;
-  if (existingSetting) {
-    updatedSetting = await pb.collection('course_settings').update(existingSetting.id, {
-      confirmation_threshold: settings.confirmation_threshold,
-      daily_entry_cap: settings.daily_entry_cap,
-      code_ttl_minutes: settings.code_ttl_minutes,
-      require_class_code: settings.require_class_code,
-    });
-  } else {
-    updatedSetting = await pb.collection('course_settings').create({
-      course: courseId,
-      confirmation_threshold: settings.confirmation_threshold,
-      daily_entry_cap: settings.daily_entry_cap,
-      code_ttl_minutes: settings.code_ttl_minutes,
-      require_class_code: settings.require_class_code,
-    });
+  try {
+    if (existingSetting) {
+      updatedSetting = await pb.collection('course_settings').update(existingSetting.id, {
+        confirmation_threshold: settings.confirmation_threshold,
+        daily_entry_cap: settings.daily_entry_cap,
+        code_ttl_minutes: settings.code_ttl_minutes,
+        require_class_code: settings.require_class_code,
+      });
+    } else {
+      updatedSetting = await pb.collection('course_settings').create({
+        course: courseId,
+        confirmation_threshold: settings.confirmation_threshold,
+        daily_entry_cap: settings.daily_entry_cap,
+        code_ttl_minutes: settings.code_ttl_minutes,
+        require_class_code: settings.require_class_code,
+      });
+    }
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not update course settings. Please try again.'),
+    };
   }
 
   await logAudit({
@@ -165,7 +234,7 @@ export async function updateCourseSettingsAction(
   revalidatePath('/dashboard');
   invalidateSubmitFormDataCache();
   revalidatePath('/submit');
-  return { success: true, settings: updatedSetting };
+  return { success: true as const, settings: updatedSetting };
 }
 
 // -------------------------------------------------------------
@@ -173,14 +242,24 @@ export async function updateCourseSettingsAction(
 // -------------------------------------------------------------
 
 export async function createSubjectAction(courseId: string, name: string, sortOrder = 1) {
-  await requireAccess('admin');
+  const access = await requireAccess('admin');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
+
   const pb = await getPbClient();
 
-  const subject = await pb.collection('subjects').create({
-    course: courseId,
-    name: name.trim(),
-    sort_order: sortOrder,
-  });
+  let subject: any;
+  try {
+    subject = await pb.collection('subjects').create({
+      course: courseId,
+      name: name.trim(),
+      sort_order: sortOrder,
+    });
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not create the subject. Please try again.'),
+    };
+  }
 
   await logAudit({
     action: 'CREATE_SUBJECT',
@@ -193,18 +272,27 @@ export async function createSubjectAction(courseId: string, name: string, sortOr
   revalidatePath('/dashboard');
   invalidateSubmitFormDataCache();
   revalidatePath('/submit');
-  return { success: true, subject };
+  return { success: true as const, subject };
 }
 
 export async function updateSubjectAction(id: string, name: string, sortOrder: number) {
-  await requireAccess('admin');
-  const pb = await getPbClient();
+  const access = await requireAccess('admin');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
 
+  const pb = await getPbClient();
   const before = await pb.collection('subjects').getOne(id).catch(() => null);
-  const updatedSubject = await pb.collection('subjects').update(id, {
-    name: name.trim(),
-    sort_order: sortOrder,
-  });
+  let updatedSubject: any;
+  try {
+    updatedSubject = await pb.collection('subjects').update(id, {
+      name: name.trim(),
+      sort_order: sortOrder,
+    });
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not update the subject. Please try again.'),
+    };
+  }
 
   await logAudit({
     action: 'UPDATE_SUBJECT',
@@ -218,15 +306,23 @@ export async function updateSubjectAction(id: string, name: string, sortOrder: n
   revalidatePath('/dashboard');
   invalidateSubmitFormDataCache();
   revalidatePath('/submit');
-  return { success: true, subject: updatedSubject };
+  return { success: true as const, subject: updatedSubject };
 }
 
 export async function deleteSubjectAction(id: string) {
-  await requireAccess('admin');
-  const pb = await getPbClient();
+  const access = await requireAccess('admin');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
 
+  const pb = await getPbClient();
   const before = await pb.collection('subjects').getOne(id).catch(() => null);
-  await pb.collection('subjects').delete(id);
+  try {
+    await pb.collection('subjects').delete(id);
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not delete the subject. Remove dependent records first.'),
+    };
+  }
 
   await logAudit({
     action: 'DELETE_SUBJECT',
@@ -239,7 +335,7 @@ export async function deleteSubjectAction(id: string) {
   revalidatePath('/dashboard');
   invalidateSubmitFormDataCache();
   revalidatePath('/submit');
-  return { success: true };
+  return { success: true as const };
 }
 
 export async function createTopicAction(
@@ -249,16 +345,26 @@ export async function createTopicAction(
   targetDate?: string | null,
   notes?: string | null
 ) {
-  await requireAccess('admin');
+  const access = await requireAccess('admin');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
+
   const pb = await getPbClient();
 
-  const topic = await pb.collection('topics').create({
-    subject: subjectId,
-    name: name.trim(),
-    seq_no: seqNo,
-    target_date: targetDate ? `${targetDate} 00:00:00.000Z` : null,
-    notes: notes ? notes.trim() : null,
-  });
+  let topic: any;
+  try {
+    topic = await pb.collection('topics').create({
+      subject: subjectId,
+      name: name.trim(),
+      seq_no: seqNo,
+      target_date: targetDate ? `${targetDate} 00:00:00.000Z` : null,
+      notes: notes ? notes.trim() : null,
+    });
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not create the topic. Please try again.'),
+    };
+  }
 
   await logAudit({
     action: 'CREATE_TOPIC',
@@ -271,7 +377,7 @@ export async function createTopicAction(
   revalidatePath('/dashboard');
   invalidateSubmitFormDataCache();
   revalidatePath('/submit');
-  return { success: true, topic };
+  return { success: true as const, topic };
 }
 
 export async function updateTopicAction(
@@ -281,16 +387,26 @@ export async function updateTopicAction(
   targetDate?: string | null,
   notes?: string | null
 ) {
-  await requireAccess('admin');
+  const access = await requireAccess('admin');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
+
   const pb = await getPbClient();
 
   const before = await pb.collection('topics').getOne(id).catch(() => null);
-  const updatedTopic = await pb.collection('topics').update(id, {
-    name: name.trim(),
-    seq_no: seqNo,
-    target_date: targetDate ? `${targetDate} 00:00:00.000Z` : null,
-    notes: notes ? notes.trim() : null,
-  });
+  let updatedTopic: any;
+  try {
+    updatedTopic = await pb.collection('topics').update(id, {
+      name: name.trim(),
+      seq_no: seqNo,
+      target_date: targetDate ? `${targetDate} 00:00:00.000Z` : null,
+      notes: notes ? notes.trim() : null,
+    });
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not update the topic. Please try again.'),
+    };
+  }
 
   await logAudit({
     action: 'UPDATE_TOPIC',
@@ -304,15 +420,23 @@ export async function updateTopicAction(
   revalidatePath('/dashboard');
   invalidateSubmitFormDataCache();
   revalidatePath('/submit');
-  return { success: true, topic: updatedTopic };
+  return { success: true as const, topic: updatedTopic };
 }
 
 export async function deleteTopicAction(id: string) {
-  await requireAccess('admin');
-  const pb = await getPbClient();
+  const access = await requireAccess('admin');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
 
+  const pb = await getPbClient();
   const before = await pb.collection('topics').getOne(id).catch(() => null);
-  await pb.collection('topics').delete(id);
+  try {
+    await pb.collection('topics').delete(id);
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not delete the topic. Remove dependent records first.'),
+    };
+  }
 
   await logAudit({
     action: 'DELETE_TOPIC',
@@ -325,17 +449,25 @@ export async function deleteTopicAction(id: string) {
   revalidatePath('/dashboard');
   invalidateSubmitFormDataCache();
   revalidatePath('/submit');
-  return { success: true };
+  return { success: true as const };
 }
 
 export async function reorderTopicsAction(subjectId: string, orderedTopicIds: string[]) {
-  await requireAccess('admin');
-  const pb = await getPbClient();
+  const access = await requireAccess('admin');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
 
-  for (let i = 0; i < orderedTopicIds.length; i++) {
-    await pb.collection('topics').update(orderedTopicIds[i], {
-      seq_no: i + 1,
-    });
+  const pb = await getPbClient();
+  try {
+    for (let i = 0; i < orderedTopicIds.length; i++) {
+      await pb.collection('topics').update(orderedTopicIds[i], {
+        seq_no: i + 1,
+      });
+    }
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Failed to reorder topics. Please try again.'),
+    };
   }
 
   await logAudit({
@@ -349,20 +481,30 @@ export async function reorderTopicsAction(subjectId: string, orderedTopicIds: st
   revalidatePath('/dashboard');
   invalidateSubmitFormDataCache();
   revalidatePath('/submit');
-  return { success: true };
+  return { success: true as const };
 }
 
 export async function copySyllabusAction(sourceCourseId: string, targetCourseId: string) {
-  await requireAccess('admin');
+  const access = await requireAccess('admin');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
+
   if (sourceCourseId === targetCourseId) {
-    throw new Error('Source and target courses must be different');
+    return { success: false as const, error: 'Source and target courses must be different.' };
   }
 
   const pb = await getPbClient();
-  const sourceSubjects = await pb.collection('subjects').getFullList({
-    filter: `course = "${sourceCourseId}"`,
-    sort: 'sort_order',
-  });
+  let sourceSubjects: any[] = [];
+  try {
+    sourceSubjects = await pb.collection('subjects').getFullList({
+      filter: `course = "${sourceCourseId}"`,
+      sort: 'sort_order',
+    });
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Failed to read source curriculum.'),
+    };
+  }
 
   let copiedSubjects = 0;
   let copiedTopics = 0;
@@ -408,7 +550,13 @@ export async function copySyllabusAction(sourceCourseId: string, targetCourseId:
         await pb.collection('subjects').delete(subId);
       } catch {}
     }
-    throw new Error(`Curriculum clone failed. Reverted partial imports (${copiedSubjects} subjects, ${copiedTopics} topics). Error: ${err.message}`);
+    return {
+      success: false as const,
+      error: friendlyWriteError(
+        err,
+        `Curriculum clone failed. Reverted partial imports (${copiedSubjects} subjects, ${copiedTopics} topics).`
+      ),
+    };
   }
 
   await logAudit({
@@ -422,21 +570,41 @@ export async function copySyllabusAction(sourceCourseId: string, targetCourseId:
   revalidatePath('/dashboard');
   invalidateSubmitFormDataCache();
   revalidatePath('/submit');
-  return { success: true, copiedSubjects, copiedTopics };
+  return { success: true as const, copiedSubjects, copiedTopics };
 }
 
 export async function bulkImportTopicsCsvAction(courseId: string, csvContent: string) {
-  await requireAccess('admin');
+  const access = await requireAccess('admin');
+  if (!access.allowed) {
+    return { success: false as const, error: 'Unauthorized.', count: 0, errors: [] as string[] };
+  }
+
   const pb = await getPbClient();
 
   const rows = parseCsv(csvContent);
   if (rows.length < 2) {
-    throw new Error('CSV must contain a header and at least one data row.');
+    return {
+      success: false as const,
+      error: 'CSV must contain a header and at least one data row.',
+      count: 0,
+      errors: [] as string[],
+    };
   }
 
-  const existingSubs = await pb.collection('subjects').getFullList({
-    filter: `course = "${courseId}"`,
-  });
+  let existingSubs: any[] = [];
+  try {
+    existingSubs = await pb.collection('subjects').getFullList({
+      filter: `course = "${courseId}"`,
+    });
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Failed to read existing subjects.'),
+      count: 0,
+      errors: [] as string[],
+    };
+  }
+
   const subjectMap = new Map<string, string>();
   existingSubs.forEach((s) => subjectMap.set(s.name.toLowerCase(), s.id));
 
@@ -483,7 +651,7 @@ export async function bulkImportTopicsCsvAction(courseId: string, csvContent: st
       });
       importedCount++;
     } catch (err: any) {
-      errors.push(`Row ${i + 1} (${subName} - ${topicName}): ${err.message}`);
+      errors.push(`Row ${i + 1} (${subName} - ${topicName}): ${friendlyWriteError(err, 'Import failed')}`);
     }
   }
 
@@ -498,7 +666,7 @@ export async function bulkImportTopicsCsvAction(courseId: string, csvContent: st
   revalidatePath('/dashboard');
   invalidateSubmitFormDataCache();
   revalidatePath('/submit');
-  return { success: true, count: importedCount, errors };
+  return { success: true as const, count: importedCount, errors };
 }
 
 // -------------------------------------------------------------
@@ -506,75 +674,119 @@ export async function bulkImportTopicsCsvAction(courseId: string, csvContent: st
 // -------------------------------------------------------------
 
 export async function createTeacherAction(name: string, phone?: string | null, customPin?: string) {
-  await requireAccess('admin');
+  const access = await requireAccess('admin');
+  if (!access.allowed) {
+    return {
+      success: false as const,
+      error: 'Unauthorized.',
+      teacher: undefined as any,
+      temporaryPin: undefined as string | undefined,
+    };
+  }
+
   const pb = await getPbClient();
 
   let pinToUse = customPin?.trim();
   if (pinToUse) {
     const validation = validateNewPinStrength(pinToUse);
     if (!validation.valid) {
-      throw new Error(validation.error || 'Invalid PIN.');
+      return {
+        success: false as const,
+        error: validation.error || 'PIN must be exactly 4 numeric digits.',
+        teacher: undefined as any,
+        temporaryPin: undefined as string | undefined,
+      };
     }
   } else {
     pinToUse = generateTemporaryPin();
   }
 
   const pinHash = await hashPin(pinToUse);
-  const teacher = await pb.collection('teachers').create({
-    name: name.trim(),
-    phone: phone ? phone.trim() : null,
-    active: true,
-    pin: '',
-    pin_hash: pinHash,
-  });
+  let teacher: any;
+  try {
+    teacher = await pb.collection('teachers').create({
+      name: name.trim(),
+      phone: phone ? phone.trim() : null,
+      active: true,
+      pin: '',
+      pin_hash: pinHash,
+    });
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not create the faculty member. Please try again.'),
+      teacher: undefined as any,
+      temporaryPin: undefined as string | undefined,
+    };
+  }
 
   await logAudit({
     action: 'CREATE_TEACHER',
     entity: 'teachers',
     entityId: teacher.id,
-    after: { ...teacher, pin: '[REDACTED]', pin_hash: '[REDACTED]' },
+    after: stripSensitiveFields(teacher),
   });
 
   revalidatePath('/admin');
   revalidatePath('/dashboard');
   invalidateSubmitFormDataCache();
   revalidatePath('/submit');
-  return { success: true, teacher, temporaryPin: pinToUse };
+  return { success: true as const, teacher: stripSensitiveFields(teacher), temporaryPin: pinToUse, error: undefined as string | undefined };
 }
 
 export async function updateTeacherAction(id: string, name: string, phone: string | null, active: boolean) {
-  await requireAccess('admin');
+  const access = await requireAccess('admin');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
+
   const pb = await getPbClient();
 
   const before = await pb.collection('teachers').getOne(id).catch(() => null);
-  const updatedTeacher = await pb.collection('teachers').update(id, {
-    name: name.trim(),
-    phone: phone ? phone.trim() : null,
-    active,
-  });
+  let updatedTeacher: any;
+  try {
+    updatedTeacher = await pb.collection('teachers').update(id, {
+      name: name.trim(),
+      phone: phone ? phone.trim() : null,
+      active,
+    });
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not update the faculty member. Please try again.'),
+    };
+  }
 
   await logAudit({
     action: 'UPDATE_TEACHER',
     entity: 'teachers',
     entityId: id,
-    before,
-    after: updatedTeacher,
+    before: stripSensitiveFields(before),
+    after: stripSensitiveFields(updatedTeacher),
   });
 
   revalidatePath('/admin');
   revalidatePath('/dashboard');
   invalidateSubmitFormDataCache();
   revalidatePath('/submit');
-  return { success: true, teacher: updatedTeacher };
+  return { success: true as const, teacher: stripSensitiveFields(updatedTeacher) };
 }
 
 export async function assignTeacherSubjectsAction(teacherId: string, subjectIds: string[]) {
-  await requireAccess('admin');
+  const access = await requireAccess('admin');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
+
   const pb = await getPbClient();
 
-  const existing = await pb.collection('teacher_subjects').getFullList({
-    filter: `teacher = "${teacherId}"`,
-  });
+  let existing: any[] = [];
+  try {
+    existing = await pb.collection('teacher_subjects').getFullList({
+      filter: `teacher = "${teacherId}"`,
+    });
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not fetch existing subject assignments.'),
+    };
+  }
 
   const existingSubjectMap = new Map(existing.map((item) => [item.subject, item.id]));
   const targetSubjectSet = new Set(subjectIds);
@@ -597,7 +809,10 @@ export async function assignTeacherSubjectsAction(teacherId: string, subjectIds:
         await pb.collection('teacher_subjects').delete(id);
       } catch {}
     }
-    throw new Error(`Failed to assign subjects. Existing assignments preserved. Error: ${err.message}`);
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Failed to assign subjects. Existing assignments preserved.'),
+    };
   }
 
   for (const item of toDelete) {
@@ -619,48 +834,78 @@ export async function assignTeacherSubjectsAction(teacherId: string, subjectIds:
   revalidatePath('/dashboard');
   invalidateSubmitFormDataCache();
   revalidatePath('/submit');
-  return { success: true };
+  return { success: true as const };
 }
 
 // -------------------------------------------------------------
 // 4. Students & Enrollments Actions
 // -------------------------------------------------------------
 
-export async function createStudentAction(rollNo: string, name: string, courseIds: string[] = [], customPin?: string) {
-  await requireAccess('admin');
+export async function createStudentAction(
+  rollNo: string,
+  name: string,
+  courseIds: string[] = [],
+  customPin?: string,
+  batch = 'General'
+) {
+  const access = await requireAccess('admin');
+  if (!access.allowed) {
+    return {
+      success: false as const,
+      error: 'Unauthorized.',
+      student: undefined as any,
+      temporaryPin: undefined as string | undefined,
+    };
+  }
+
   const pb = await getPbClient();
 
   let pinToUse = customPin?.trim();
   if (pinToUse) {
     const validation = validateNewPinStrength(pinToUse);
     if (!validation.valid) {
-      throw new Error(validation.error || 'Invalid PIN.');
+      return {
+        success: false as const,
+        error: validation.error || 'PIN must be exactly 4 numeric digits.',
+        student: undefined as any,
+        temporaryPin: undefined as string | undefined,
+      };
     }
   } else {
     pinToUse = generateTemporaryPin();
   }
 
   const pinHash = await hashPin(pinToUse);
-  const student = await pb.collection('students').create({
-    roll_no: rollNo.trim().toUpperCase(),
-    name: name.trim(),
-    active: true,
-    pin: '',
-    pin_hash: pinHash,
-  });
+  let student: any;
+  try {
+    student = await pb.collection('students').create({
+      roll_no: rollNo.trim().toUpperCase(),
+      name: name.trim(),
+      active: true,
+      pin: '',
+      pin_hash: pinHash,
+    });
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not create the student. Please try again.'),
+      student: undefined as any,
+      temporaryPin: undefined as string | undefined,
+    };
+  }
 
   const createdEnrollmentIds: string[] = [];
+  const effectiveBatch = batch.trim() || 'General';
   try {
     for (const cId of courseIds) {
       const en = await pb.collection('enrollments').create({
         student: student.id,
         course: cId,
-        batch: 'General',
+        batch: effectiveBatch,
       });
       createdEnrollmentIds.push(en.id);
     }
   } catch (err: any) {
-    // Compensating rollback
     for (const enId of createdEnrollmentIds) {
       try {
         await pb.collection('enrollments').delete(enId);
@@ -669,54 +914,106 @@ export async function createStudentAction(rollNo: string, name: string, courseId
     try {
       await pb.collection('students').delete(student.id);
     } catch {}
-    throw new Error(`Failed to enroll student. Student creation reverted. Error: ${err.message}`);
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Failed to enroll student. Student creation reverted.'),
+      student: undefined as any,
+      temporaryPin: undefined as string | undefined,
+    };
   }
 
   await logAudit({
     action: 'CREATE_STUDENT',
     entity: 'students',
     entityId: student.id,
-    after: { student, enrolledCourses: courseIds, pin: '[REDACTED]', pin_hash: '[REDACTED]' },
+    after: {
+      student: stripSensitiveFields(student),
+      enrolledCourses: courseIds,
+      batch: effectiveBatch,
+    },
   });
 
   revalidatePath('/admin');
   revalidatePath('/dashboard');
   invalidateSubmitFormDataCache();
   revalidatePath('/submit');
-  return { success: true, student, temporaryPin: pinToUse };
+  return {
+    success: true as const,
+    student: stripSensitiveFields(student),
+    temporaryPin: pinToUse,
+    error: undefined as string | undefined,
+  };
 }
 
-export async function updateStudentAction(id: string, rollNo: string, name: string, active: boolean, courseIds: string[] = []) {
-  await requireAccess('admin');
+export async function updateStudentAction(
+  id: string,
+  rollNo: string,
+  name: string,
+  active: boolean,
+  courseIds: string[] = [],
+  enrollmentBatches?: Record<string, string>
+) {
+  const access = await requireAccess('admin');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
+
   const pb = await getPbClient();
 
   const before = await pb.collection('students').getOne(id).catch(() => null);
-  const updatedStudent = await pb.collection('students').update(id, {
-    roll_no: rollNo.trim().toUpperCase(),
-    name: name.trim(),
-    active,
-  });
+  let updatedStudent: any;
+  try {
+    updatedStudent = await pb.collection('students').update(id, {
+      roll_no: rollNo.trim().toUpperCase(),
+      name: name.trim(),
+      active,
+    });
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not update the student. Please try again.'),
+    };
+  }
 
-  // Reconcile enrollments atomically
-  const existingEnrollments = await pb.collection('enrollments').getFullList({
-    filter: `student = "${id}"`,
-  });
+  // Reconcile enrollments & batches
+  let existingEnrollments: any[] = [];
+  try {
+    existingEnrollments = await pb.collection('enrollments').getFullList({
+      filter: `student = "${id}"`,
+    });
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Failed to read existing student enrollments.'),
+    };
+  }
 
-  const existingCourseMap = new Map(existingEnrollments.map((en) => [en.course, en.id]));
+  const existingCourseMap = new Map(existingEnrollments.map((en) => [en.course, en]));
   const targetCourseSet = new Set(courseIds);
 
   const toAdd = courseIds.filter((cId) => !existingCourseMap.has(cId));
+  const toKeep = existingEnrollments.filter((en) => targetCourseSet.has(en.course));
   const toRemove = existingEnrollments.filter((en) => !targetCourseSet.has(en.course));
 
   const createdEnrollmentIds: string[] = [];
   try {
     for (const cId of toAdd) {
+      const nextBatch = (enrollmentBatches?.[cId] ?? 'General').trim() || 'General';
       const en = await pb.collection('enrollments').create({
         student: id,
         course: cId,
-        batch: 'General',
+        batch: nextBatch,
       });
       createdEnrollmentIds.push(en.id);
+    }
+
+    if (enrollmentBatches) {
+      for (const en of toKeep) {
+        if (Object.prototype.hasOwnProperty.call(enrollmentBatches, en.course)) {
+          const nextBatch = (enrollmentBatches[en.course] ?? '').trim();
+          if (nextBatch !== String(en.batch || '').trim()) {
+            await pb.collection('enrollments').update(en.id, { batch: nextBatch });
+          }
+        }
+      }
     }
   } catch (err: any) {
     for (const enId of createdEnrollmentIds) {
@@ -724,7 +1021,10 @@ export async function updateStudentAction(id: string, rollNo: string, name: stri
         await pb.collection('enrollments').delete(enId);
       } catch {}
     }
-    throw new Error(`Failed to update student enrollments. Changes reverted. Error: ${err.message}`);
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Failed to update student enrollments. Changes reverted.'),
+    };
   }
 
   for (const en of toRemove) {
@@ -739,27 +1039,96 @@ export async function updateStudentAction(id: string, rollNo: string, name: stri
     action: 'UPDATE_STUDENT',
     entity: 'students',
     entityId: id,
-    before,
-    after: { student: updatedStudent, courseIds },
+    before: stripSensitiveFields(before),
+    after: {
+      student: stripSensitiveFields(updatedStudent),
+      courseIds,
+      ...(enrollmentBatches ? { enrollmentBatches } : {}),
+    },
   });
 
   revalidatePath('/admin');
   revalidatePath('/dashboard');
+  revalidatePath('/student');
   invalidateSubmitFormDataCache();
   revalidatePath('/submit');
-  return { success: true };
+  return { success: true as const };
+}
+
+export async function updateEnrollmentBatchAction(enrollmentId: string, batch: string) {
+  const access = await requireAccess('admin');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
+
+  const pb = await getPbClient();
+  const before = await pb.collection('enrollments').getOne(enrollmentId).catch(() => null);
+  if (!before) {
+    return { success: false as const, error: 'Enrollment record not found.' };
+  }
+
+  let updated: any;
+  try {
+    updated = await pb.collection('enrollments').update(enrollmentId, {
+      batch: batch.trim(),
+    });
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not update enrollment batch.'),
+    };
+  }
+
+  await logAudit({
+    action: 'UPDATE_ENROLLMENT_BATCH',
+    entity: 'enrollments',
+    entityId: enrollmentId,
+    before: { batch: before.batch || '' },
+    after: { batch: updated.batch || '' },
+  });
+
+  revalidatePath('/admin');
+  revalidatePath('/dashboard');
+  revalidatePath('/student');
+  return { success: true as const, enrollment: updated };
 }
 
 export async function bulkImportStudentsCsvAction(csvContent: string, defaultCourseId?: string) {
-  await requireAccess('admin');
+  const access = await requireAccess('admin');
+  if (!access.allowed) {
+    return {
+      success: false as const,
+      error: 'Unauthorized.',
+      count: 0,
+      errors: [] as string[],
+      generatedPins: [] as Array<{ rollNo: string; name: string; temporaryPin: string }>,
+    };
+  }
+
   const pb = await getPbClient();
 
   const rows = parseCsv(csvContent);
   if (rows.length < 2) {
-    throw new Error('CSV must contain a header and at least one data row.');
+    return {
+      success: false as const,
+      error: 'CSV must contain a header and at least one data row.',
+      count: 0,
+      errors: [] as string[],
+      generatedPins: [] as Array<{ rollNo: string; name: string; temporaryPin: string }>,
+    };
   }
 
-  const courses = await pb.collection('courses').getFullList();
+  let courses: any[] = [];
+  try {
+    courses = await pb.collection('courses').getFullList();
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not fetch courses for CSV import.'),
+      count: 0,
+      errors: [] as string[],
+      generatedPins: [] as Array<{ rollNo: string; name: string; temporaryPin: string }>,
+    };
+  }
+
   const courseCodeMap = new Map<string, string>();
   courses.forEach((c) => courseCodeMap.set(c.code.toUpperCase(), c.id));
 
@@ -782,8 +1151,12 @@ export async function bulkImportStudentsCsvAction(csvContent: string, defaultCou
 
     try {
       let pinToUse = customPin;
-      if (pinToUse && validateNewPinStrength(pinToUse).valid) {
-        // use provided strong non-trivial numeric PIN from CSV
+      if (pinToUse) {
+        const validation = validateNewPinStrength(pinToUse);
+        if (!validation.valid) {
+          errors.push(`Row ${i + 1} (${rollNo} - ${name}): PIN must be exactly 4 numeric digits.`);
+          continue;
+        }
       } else {
         pinToUse = generateTemporaryPin();
       }
@@ -807,7 +1180,7 @@ export async function bulkImportStudentsCsvAction(csvContent: string, defaultCou
         });
       }
     } catch (err: any) {
-      errors.push(`Row ${i + 1} (${rollNo} - ${name}): ${err.message}`);
+      errors.push(`Row ${i + 1} (${rollNo} - ${name}): ${friendlyWriteError(err, 'Import failed')}`);
     }
   }
 
@@ -821,7 +1194,7 @@ export async function bulkImportStudentsCsvAction(csvContent: string, defaultCou
   revalidatePath('/dashboard');
   invalidateSubmitFormDataCache();
   revalidatePath('/submit');
-  return { success: true, count: imported, errors, generatedPins };
+  return { success: true as const, count: imported, errors, generatedPins };
 }
 
 // -------------------------------------------------------------
@@ -913,13 +1286,17 @@ export async function autoGenerateDailyCodesAction() {
 // -------------------------------------------------------------
 
 export async function resetStudentPinAction(studentId: string, newPin?: string) {
-  await requireAccess('admin');
+  const access = await requireAccess('admin');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
 
   let pinToUse = newPin?.trim();
   if (pinToUse) {
     const validation = validateNewPinStrength(pinToUse);
     if (!validation.valid) {
-      throw new Error(validation.error || 'PIN must be 4–8 numeric digits and not a trivial default pattern.');
+      return {
+        success: false as const,
+        error: validation.error || 'PIN must be exactly 4 numeric digits.',
+      };
     }
   } else {
     pinToUse = generateTemporaryPin();
@@ -927,34 +1304,45 @@ export async function resetStudentPinAction(studentId: string, newPin?: string) 
 
   const pb = await getPbClient();
   const before = await pb.collection('students').getOne(studentId).catch(() => null);
-  if (!before) throw new Error('Student not found.');
+  if (!before) return { success: false as const, error: 'Student not found.' };
 
-  const pinHash = await hashPin(pinToUse);
-  await pb.collection('students').update(studentId, {
-    pin: '',
-    pin_hash: pinHash,
-  });
+  try {
+    const pinHash = await hashPin(pinToUse);
+    await pb.collection('students').update(studentId, {
+      pin: '',
+      pin_hash: pinHash,
+    });
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not reset student PIN. Please try again.'),
+    };
+  }
 
   await logAudit({
     action: 'RESET_STUDENT_PIN',
     entity: 'students',
     entityId: studentId,
-    before: { pin: '[REDACTED]', pin_hash: '[REDACTED]' },
-    after: { pin: '[REDACTED]', pin_hash: '[REDACTED]' },
+    before: { status: 'pin_reset_requested' },
+    after: { status: 'pin_updated' },
   });
 
   revalidatePath('/admin');
-  return { success: true, temporaryPin: pinToUse };
+  return { success: true as const, temporaryPin: pinToUse };
 }
 
 export async function resetTeacherPinAction(teacherId: string, newPin?: string) {
-  await requireAccess('admin');
+  const access = await requireAccess('admin');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
 
   let pinToUse = newPin?.trim();
   if (pinToUse) {
     const validation = validateNewPinStrength(pinToUse);
     if (!validation.valid) {
-      throw new Error(validation.error || 'PIN must be 4–8 numeric digits and not a trivial default pattern.');
+      return {
+        success: false as const,
+        error: validation.error || 'PIN must be exactly 4 numeric digits.',
+      };
     }
   } else {
     pinToUse = generateTemporaryPin();
@@ -962,24 +1350,31 @@ export async function resetTeacherPinAction(teacherId: string, newPin?: string) 
 
   const pb = await getPbClient();
   const before = await pb.collection('teachers').getOne(teacherId).catch(() => null);
-  if (!before) throw new Error('Teacher not found.');
+  if (!before) return { success: false as const, error: 'Teacher not found.' };
 
-  const pinHash = await hashPin(pinToUse);
-  await pb.collection('teachers').update(teacherId, {
-    pin: '',
-    pin_hash: pinHash,
-  });
+  try {
+    const pinHash = await hashPin(pinToUse);
+    await pb.collection('teachers').update(teacherId, {
+      pin: '',
+      pin_hash: pinHash,
+    });
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not reset faculty PIN. Please try again.'),
+    };
+  }
 
   await logAudit({
     action: 'RESET_TEACHER_PIN',
     entity: 'teachers',
     entityId: teacherId,
-    before: { pin: '[REDACTED]', pin_hash: '[REDACTED]' },
-    after: { pin: '[REDACTED]', pin_hash: '[REDACTED]' },
+    before: { status: 'pin_reset_requested' },
+    after: { status: 'pin_updated' },
   });
 
   revalidatePath('/admin');
-  return { success: true, temporaryPin: pinToUse };
+  return { success: true as const, temporaryPin: pinToUse };
 }
 
 // -------------------------------------------------------------
@@ -987,14 +1382,23 @@ export async function resetTeacherPinAction(teacherId: string, newPin?: string) 
 // -------------------------------------------------------------
 
 export async function clearFlaggedEntry(entryId: string) {
-  await requireAccess('admin');
-  const pb = await getPbClient();
+  const access = await requireAccess('admin');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
 
+  const pb = await getPbClient();
   const before = await pb.collection('entries').getOne(entryId).catch(() => null);
-  const updatedEntry = await pb.collection('entries').update(entryId, {
-    review_status: 'CLEARED',
-    status: 'covered',
-  });
+  let updatedEntry: any;
+  try {
+    updatedEntry = await pb.collection('entries').update(entryId, {
+      review_status: 'CLEARED',
+      status: 'covered',
+    });
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not clear the flagged entry.'),
+    };
+  }
 
   await logAudit({
     action: 'CLEAR_FLAGGED_ENTRY',
@@ -1006,17 +1410,26 @@ export async function clearFlaggedEntry(entryId: string) {
 
   revalidatePath('/admin');
   revalidatePath('/dashboard');
-  return { success: true, entry: updatedEntry };
+  return { success: true as const, entry: updatedEntry };
 }
 
 export async function confirmViolation(entryId: string) {
-  await requireAccess('admin');
-  const pb = await getPbClient();
+  const access = await requireAccess('admin');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
 
+  const pb = await getPbClient();
   const before = await pb.collection('entries').getOne(entryId).catch(() => null);
-  const updatedEntry = await pb.collection('entries').update(entryId, {
-    review_status: 'VIOLATION',
-  });
+  let updatedEntry: any;
+  try {
+    updatedEntry = await pb.collection('entries').update(entryId, {
+      review_status: 'VIOLATION',
+    });
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not confirm violation on this entry.'),
+    };
+  }
 
   await logAudit({
     action: 'CONFIRM_VIOLATION',
@@ -1028,7 +1441,7 @@ export async function confirmViolation(entryId: string) {
 
   revalidatePath('/admin');
   revalidatePath('/dashboard');
-  return { success: true, entry: updatedEntry };
+  return { success: true as const, entry: updatedEntry };
 }
 
 export async function reviewEntryAction(entryId: string, reviewStatus: 'approved' | 'rejected' | 'CLEARED' | 'VIOLATION') {
@@ -1048,7 +1461,6 @@ export const resetTeacherPin = resetTeacherPinAction;
 // -------------------------------------------------------------
 
 export async function voidTeachingRecordAction(recordId: string, voidReason: string) {
-  // Use requireAccess supporting role arrays (BUG-035 Fix)
   const access = await requireAccess(['admin', 'faculty']);
   if (!access.allowed || !access.user) {
     throw new Error('Unauthorized. Admin or faculty credentials required.');
@@ -1064,7 +1476,12 @@ export async function voidTeachingRecordAction(recordId: string, voidReason: str
   }
 
   const pb = await getPbClient();
-  const existingRecord = await pb.collection('teaching_records').getOne(recordId);
+  let existingRecord: any;
+  try {
+    existingRecord = await pb.collection('teaching_records').getOne(recordId);
+  } catch (err: any) {
+    throw new Error(friendlyWriteError(err, 'Teaching record not found.'));
+  }
   if (!existingRecord) {
     throw new Error('Teaching record not found.');
   }
@@ -1073,7 +1490,6 @@ export async function voidTeachingRecordAction(recordId: string, voidReason: str
     throw new Error('This teaching record has already been voided.');
   }
 
-  // If faculty role, ensure faculty can only void their own teaching records
   if (access.user.role === 'faculty' && access.user.teacherId) {
     if (existingRecord.teacher !== access.user.teacherId) {
       throw new Error('Faculty members may only void their own teaching records.');
@@ -1081,15 +1497,23 @@ export async function voidTeachingRecordAction(recordId: string, voidReason: str
   }
 
   const nowIso = new Date().toISOString();
-  const updated = await pb.collection('teaching_records').update(recordId, {
-    is_voided: true,
-    voided_at: nowIso,
-    voided_by: access.user.label || access.user.id,
-    void_reason: trimmedReason,
-  });
+  let updated: any;
+  try {
+    updated = await pb.collection('teaching_records').update(recordId, {
+      is_voided: true,
+      voided_at: nowIso,
+      voided_by: access.user.label || access.user.id,
+      void_reason: trimmedReason,
+    });
+  } catch (err: any) {
+    throw new Error(friendlyWriteError(err, 'Failed to void teaching record.'));
+  }
 
   await logAudit({
-    actorLabel: access.user.role === 'faculty' ? `Teacher: ${access.user.label || access.user.id}` : `Admin: ${access.user.label || 'Academy Director'}`,
+    actorLabel:
+      access.user.role === 'faculty'
+        ? `Teacher: ${access.user.label || access.user.id}`
+        : `Admin: ${access.user.label || 'Academy Director'}`,
     action: 'VOID_TEACHING_RECORD',
     entity: 'teaching_records',
     entityId: recordId,
@@ -1111,7 +1535,6 @@ export async function purgeBotTestRecordsAction() {
   await requireAccess('admin');
   const pb = await getPbClient();
 
-  // 1. Identify bot student and teacher accounts
   const [botStudents, botTeachers] = await Promise.all([
     pb.collection('students').getFullList({
       filter: 'roll_no ~ "BOT" || name ~ "ZZ_TEST"',
@@ -1124,7 +1547,6 @@ export async function purgeBotTestRecordsAction() {
   const botStudentIds = new Set(botStudents.map((s) => s.id));
   const botTeacherIds = new Set(botTeachers.map((t) => t.id));
 
-  // 2. Fetch and delete bot-owned student entries
   const allEntries = await pb.collection('entries').getFullList();
   const botEntries = allEntries.filter(
     (e) => botStudentIds.has(e.student) || botTeacherIds.has(e.teacher)
@@ -1136,7 +1558,6 @@ export async function purgeBotTestRecordsAction() {
     deletedEntriesCount++;
   }
 
-  // 3. Fetch and delete bot-owned teaching records
   const allTeachingRecords = await pb.collection('teaching_records').getFullList();
   const botTRs = allTeachingRecords.filter((tr) => botTeacherIds.has(tr.teacher));
 
@@ -1160,7 +1581,6 @@ export async function purgeBotTestRecordsAction() {
   return { success: true, deletedEntriesCount, deletedTRCount };
 }
 
-
 // ============================================================================
 // PART 2: WEEKLY CALENDAR, HOMEWORK, AND SALARY MANAGEMENT ACTIONS
 // ============================================================================
@@ -1180,23 +1600,47 @@ export async function createTimetableEntryAction(input: {
   notes?: string;
 }) {
   const access = await requireAccess('admin');
-  if (!access.allowed) throw new Error('Unauthorized.');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
+
+  if (!input.isHoliday && !input.subjectId) {
+    return {
+      success: false as const,
+      error: 'Select a subject for this class. A scheduled class must have a subject.',
+    };
+  }
+  if (!input.isHoliday && !input.teacherId) {
+    return {
+      success: false as const,
+      error: 'Select a teacher for this class. A scheduled class must have a teacher.',
+    };
+  }
+  if (!input.specificDate) {
+    return { success: false as const, error: 'Select a date for this class.' };
+  }
 
   const pb = await getPbClient();
-  const created = await pb.collection('timetables').create({
-    course: input.courseId,
-    batch: input.batch || '',
-    teacher: input.teacherId || '',
-    subject: input.subjectId || '',
-    topic: input.topicId || '',
-    day_of_week: input.dayOfWeek,
-    specific_date: input.specificDate || '',
-    start_time: input.startTime || '',
-    end_time: input.endTime || '',
-    is_holiday: Boolean(input.isHoliday),
-    status: input.status || 'scheduled',
-    notes: input.notes || '',
-  });
+  let created: any;
+  try {
+    created = await pb.collection('timetables').create({
+      course: input.courseId,
+      batch: input.batch || '',
+      teacher: input.teacherId || '',
+      subject: input.subjectId || '',
+      topic: input.topicId || '',
+      day_of_week: input.dayOfWeek,
+      specific_date: input.specificDate || '',
+      start_time: input.startTime || '',
+      end_time: input.endTime || '',
+      is_holiday: Boolean(input.isHoliday),
+      status: input.status || 'scheduled',
+      notes: input.notes || '',
+    });
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not create the timetable entry. Please try again.'),
+    };
+  }
 
   await logAudit({
     actorLabel: 'Admin: Academy Director',
@@ -1209,7 +1653,8 @@ export async function createTimetableEntryAction(input: {
   revalidatePath('/admin');
   revalidatePath('/student');
   revalidatePath('/teacher');
-  return { success: true, id: created.id };
+  revalidatePath('/dashboard');
+  return { success: true as const, id: created.id };
 }
 
 export async function updateTimetableStatusAction(
@@ -1218,13 +1663,20 @@ export async function updateTimetableStatusAction(
   notes?: string
 ) {
   const access = await requireAccess('admin');
-  if (!access.allowed) throw new Error('Unauthorized.');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
 
   const pb = await getPbClient();
-  await pb.collection('timetables').update(id, {
-    status,
-    ...(notes !== undefined ? { notes } : {}),
-  });
+  try {
+    await pb.collection('timetables').update(id, {
+      status,
+      ...(notes !== undefined ? { notes } : {}),
+    });
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not update timetable status.'),
+    };
+  }
 
   await logAudit({
     actorLabel: 'Admin: Academy Director',
@@ -1237,15 +1689,23 @@ export async function updateTimetableStatusAction(
   revalidatePath('/admin');
   revalidatePath('/student');
   revalidatePath('/teacher');
-  return { success: true };
+  revalidatePath('/dashboard');
+  return { success: true as const };
 }
 
 export async function deleteTimetableEntryAction(id: string) {
   const access = await requireAccess('admin');
-  if (!access.allowed) throw new Error('Unauthorized.');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
 
   const pb = await getPbClient();
-  await pb.collection('timetables').delete(id);
+  try {
+    await pb.collection('timetables').delete(id);
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not delete timetable entry.'),
+    };
+  }
 
   await logAudit({
     actorLabel: 'Admin: Academy Director',
@@ -1255,49 +1715,55 @@ export async function deleteTimetableEntryAction(id: string) {
   });
 
   revalidatePath('/admin');
-  return { success: true };
+  revalidatePath('/student');
+  revalidatePath('/teacher');
+  revalidatePath('/dashboard');
+  return { success: true as const };
 }
-
-
 
 export async function updateHomeworkStatusAction(
   entryId: string,
   homeworkStatus: 'Done' | 'Pending' | 'Not Assigned'
 ) {
   const access = await requireAccess('admin');
-  if (!access.allowed) throw new Error('Unauthorized. Admin access required.');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized. Admin access required.' };
 
   const pb = await getPbClient();
-  const existing = await pb.collection('entries').getOne(entryId);
-  const prevHistory = Array.isArray(existing.homework_history) ? existing.homework_history : [];
-  const nextHistory = [
-    ...prevHistory,
-    {
-      status: homeworkStatus,
-      updatedBy: access.user?.label || 'Academy Director',
-      updatedAt: new Date().toISOString(),
-    },
-  ];
+  try {
+    const existing = await pb.collection('entries').getOne(entryId);
+    const prevHistory = Array.isArray(existing.homework_history) ? existing.homework_history : [];
+    const nextHistory = [
+      ...prevHistory,
+      {
+        status: homeworkStatus,
+        updatedBy: access.user?.label || 'Academy Director',
+        updatedAt: new Date().toISOString(),
+      },
+    ];
 
-  await pb.collection('entries').update(entryId, {
-    homework_status: homeworkStatus,
-    homework_history: nextHistory,
-  });
+    await pb.collection('entries').update(entryId, {
+      homework_status: homeworkStatus,
+      homework_history: nextHistory,
+    });
 
-  await logAudit({
-    actorLabel: 'Admin: Academy Director',
-    action: 'UPDATE_HOMEWORK_STATUS',
-    entity: 'entries',
-    entityId: entryId,
-    before: { homework_status: existing.homework_status || 'Not Assigned' },
-    after: { homework_status: homeworkStatus },
-  });
+    await logAudit({
+      actorLabel: 'Admin: Academy Director',
+      action: 'UPDATE_HOMEWORK_STATUS',
+      entity: 'entries',
+      entityId: entryId,
+      before: { homework_status: existing.homework_status || 'Not Assigned' },
+      after: { homework_status: homeworkStatus },
+    });
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not update homework status.'),
+    };
+  }
 
   revalidatePath('/admin');
-  return { success: true };
+  return { success: true as const };
 }
-
-
 
 export async function createStaffAction(input: {
   name: string;
@@ -1306,31 +1772,49 @@ export async function createStaffAction(input: {
   phone?: string;
   salaryType: 'hourly' | 'per_day' | 'fixed_monthly' | 'per_class';
   baseRate: number;
+  unpaidDeductionRate?: number | null;
+  retentionStartMonth?: string;
+  payrollMode?: 'manual' | 'automatic';
 }) {
   const access = await requireAccess('admin');
-  if (!access.allowed) throw new Error('Unauthorized.');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
 
   const pb = await getPbClient();
-  const created = await pb.collection('staff').create({
+  const payload: Record<string, any> = {
     name: input.name.trim(),
     role: input.role,
-    teacher: input.teacherId || '',
+    teacher: input.role === 'teacher' ? input.teacherId || '' : '',
     phone: input.phone || '',
     salary_type: input.salaryType,
     base_rate: Number(input.baseRate),
     active: true,
-  });
+    payroll_mode: input.payrollMode || 'manual',
+    retention_start_month: input.retentionStartMonth?.trim() || '',
+  };
+  if (input.unpaidDeductionRate !== undefined && input.unpaidDeductionRate !== null && !Number.isNaN(Number(input.unpaidDeductionRate))) {
+    payload.unpaid_deduction_rate = Number(input.unpaidDeductionRate);
+  }
+
+  let created: any;
+  try {
+    created = await pb.collection('staff').create(payload);
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not add employee to payroll.'),
+    };
+  }
 
   await logAudit({
     actorLabel: 'Admin: Academy Director',
     action: 'CREATE_STAFF',
     entity: 'staff',
     entityId: created.id,
-    after: input,
+    after: payload,
   });
 
   revalidatePath('/admin');
-  return { success: true, id: created.id };
+  return { success: true as const, id: created.id };
 }
 
 export async function recordEmployeeAttendanceAction(input: {
@@ -1341,10 +1825,9 @@ export async function recordEmployeeAttendanceAction(input: {
   notes?: string;
 }) {
   const access = await requireAccess('admin');
-  if (!access.allowed) throw new Error('Unauthorized.');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
 
   const pb = await getPbClient();
-  // Prevent duplicate attendance for same employee & date
   const existingAtt = await pb
     .collection('employee_attendance')
     .getFullList({
@@ -1352,16 +1835,27 @@ export async function recordEmployeeAttendanceAction(input: {
     })
     .catch(() => [] as any[]);
   if (existingAtt.length > 0) {
-    throw new Error(`Attendance for this employee on ${input.attendanceDate} is already recorded.`);
+    return {
+      success: false as const,
+      error: `Attendance for this employee on ${input.attendanceDate} is already recorded.`,
+    };
   }
 
-  const created = await pb.collection('employee_attendance').create({
-    staff: input.staffId,
-    attendance_date: input.attendanceDate,
-    status: input.status,
-    hours_worked: Number(input.hoursWorked || 0),
-    notes: input.notes || '',
-  });
+  let created: any;
+  try {
+    created = await pb.collection('employee_attendance').create({
+      staff: input.staffId,
+      attendance_date: input.attendanceDate,
+      status: input.status,
+      hours_worked: Number(input.hoursWorked || 0),
+      notes: input.notes || '',
+    });
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not record employee attendance.'),
+    };
+  }
 
   await logAudit({
     actorLabel: 'Admin: Academy Director',
@@ -1372,7 +1866,7 @@ export async function recordEmployeeAttendanceAction(input: {
   });
 
   revalidatePath('/admin');
-  return { success: true, id: created.id };
+  return { success: true as const, id: created.id };
 }
 
 export async function addSalaryAdjustmentAction(input: {
@@ -1383,16 +1877,24 @@ export async function addSalaryAdjustmentAction(input: {
   reason: string;
 }) {
   const access = await requireAccess('admin');
-  if (!access.allowed) throw new Error('Unauthorized.');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
 
   const pb = await getPbClient();
-  const created = await pb.collection('salary_adjustments').create({
-    staff: input.staffId,
-    month: input.month,
-    type: input.type,
-    amount: Number(input.amount),
-    reason: input.reason.trim(),
-  });
+  let created: any;
+  try {
+    created = await pb.collection('salary_adjustments').create({
+      staff: input.staffId,
+      month: input.month,
+      type: input.type,
+      amount: Number(input.amount),
+      reason: input.reason.trim(),
+    });
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not save salary adjustment.'),
+    };
+  }
 
   await logAudit({
     actorLabel: 'Admin: Academy Director',
@@ -1403,7 +1905,7 @@ export async function addSalaryAdjustmentAction(input: {
   });
 
   revalidatePath('/admin');
-  return { success: true, id: created.id };
+  return { success: true as const, id: created.id };
 }
 
 export async function updateStaffAction(input: {
@@ -1415,12 +1917,15 @@ export async function updateStaffAction(input: {
   salaryType: 'hourly' | 'per_day' | 'fixed_monthly' | 'per_class';
   baseRate: number;
   active: boolean;
+  unpaidDeductionRate?: number | null;
+  retentionStartMonth?: string;
+  payrollMode?: 'manual' | 'automatic';
 }) {
   const access = await requireAccess('admin');
-  if (!access.allowed) throw new Error('Unauthorized.');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
 
   const pb = await getPbClient();
-  await pb.collection('staff').update(input.id, {
+  const payload: Record<string, any> = {
     name: input.name.trim(),
     role: input.role,
     teacher: input.role === 'teacher' ? input.teacherId || '' : '',
@@ -1428,28 +1933,55 @@ export async function updateStaffAction(input: {
     salary_type: input.salaryType,
     base_rate: Number(input.baseRate),
     active: Boolean(input.active),
-  });
+  };
+
+  if (input.payrollMode !== undefined) {
+    payload.payroll_mode = input.payrollMode;
+  }
+  if (input.retentionStartMonth !== undefined) {
+    payload.retention_start_month = input.retentionStartMonth.trim();
+  }
+  if (input.unpaidDeductionRate !== undefined) {
+    payload.unpaid_deduction_rate =
+      input.unpaidDeductionRate === null || Number.isNaN(Number(input.unpaidDeductionRate))
+        ? null
+        : Number(input.unpaidDeductionRate);
+  }
+
+  try {
+    await pb.collection('staff').update(input.id, payload);
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not update employee details.'),
+    };
+  }
 
   await logAudit({
     actorLabel: 'Admin: Academy Director',
     action: 'UPDATE_STAFF',
     entity: 'staff',
     entityId: input.id,
-    after: input,
+    after: payload,
   });
 
   revalidatePath('/admin');
-  return { success: true };
+  return { success: true as const };
 }
-
-
 
 export async function toggleStaffActiveAction(id: string, active: boolean) {
   const access = await requireAccess('admin');
-  if (!access.allowed) throw new Error('Unauthorized.');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
 
   const pb = await getPbClient();
-  await pb.collection('staff').update(id, { active: Boolean(active) });
+  try {
+    await pb.collection('staff').update(id, { active: Boolean(active) });
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not update employee active status.'),
+    };
+  }
 
   await logAudit({
     actorLabel: 'Admin: Academy Director',
@@ -1460,23 +1992,28 @@ export async function toggleStaffActiveAction(id: string, active: boolean) {
   });
 
   revalidatePath('/admin');
-  return { success: true };
+  return { success: true as const };
 }
-
 
 export async function deleteStaffAction(id: string) {
   const access = await requireAccess('admin');
-  if (!access.allowed) throw new Error('Unauthorized.');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
 
   const pb = await getPbClient();
-  // Clean up dependent attendance & adjustments first
-  const [attList, adjList] = await Promise.all([
-    pb.collection('employee_attendance').getFullList({ filter: `staff = "${id}"` }).catch(() => []),
-    pb.collection('salary_adjustments').getFullList({ filter: `staff = "${id}"` }).catch(() => []),
-  ]);
-  for (const a of attList) await pb.collection('employee_attendance').delete(a.id).catch(() => {});
-  for (const j of adjList) await pb.collection('salary_adjustments').delete(j.id).catch(() => {});
-  await pb.collection('staff').delete(id);
+  try {
+    const [attList, adjList] = await Promise.all([
+      pb.collection('employee_attendance').getFullList({ filter: `staff = "${id}"` }).catch(() => []),
+      pb.collection('salary_adjustments').getFullList({ filter: `staff = "${id}"` }).catch(() => []),
+    ]);
+    for (const a of attList) await pb.collection('employee_attendance').delete(a.id).catch(() => {});
+    for (const j of adjList) await pb.collection('salary_adjustments').delete(j.id).catch(() => {});
+    await pb.collection('staff').delete(id);
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not delete employee record.'),
+    };
+  }
 
   await logAudit({
     actorLabel: 'Admin: Academy Director',
@@ -1486,7 +2023,7 @@ export async function deleteStaffAction(id: string) {
   });
 
   revalidatePath('/admin');
-  return { success: true };
+  return { success: true as const };
 }
 
 export async function savePayrollSnapshotAction(input: {
@@ -1508,7 +2045,7 @@ export async function savePayrollSnapshotAction(input: {
   notes?: string;
 }) {
   const access = await requireAccess('admin');
-  if (!access.allowed) throw new Error('Unauthorized.');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
 
   const pb = await getPbClient();
   const existing = await pb
@@ -1531,14 +2068,21 @@ export async function savePayrollSnapshotAction(input: {
     previous_retention_released: input.previousRetentionReleased,
     net_payable: input.netPayable,
     status: input.status,
-    paid_date: input.paidDate || '',
+    paid_date: input.status === 'paid' ? input.paidDate || getTodayIST() : input.paidDate || '',
     notes: input.notes || '',
   };
 
-  if (existing.length > 0) {
-    await pb.collection('payroll_snapshots').update(existing[0].id, payload);
-  } else {
-    await pb.collection('payroll_snapshots').create(payload);
+  try {
+    if (existing.length > 0) {
+      await pb.collection('payroll_snapshots').update(existing[0].id, payload);
+    } else {
+      await pb.collection('payroll_snapshots').create(payload);
+    }
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not save payroll snapshot.'),
+    };
   }
 
   await logAudit({
@@ -1550,5 +2094,97 @@ export async function savePayrollSnapshotAction(input: {
   });
 
   revalidatePath('/admin');
-  return { success: true };
+  return { success: true as const };
+}
+
+/**
+ * Administrative record status transition for payroll snapshots (`draft | reviewed | finalised | paid`).
+ * Records workflow state only; NEVER executes any monetary disbursement.
+ */
+export async function updatePayrollSnapshotStatusAction(input: {
+  staffId: string;
+  month: string;
+  status: 'draft' | 'reviewed' | 'finalised' | 'paid';
+  paidDate?: string;
+  notes?: string;
+  fallbackSnapshot?: {
+    payrollMode: 'manual' | 'automatic';
+    manualPayableUnits: number;
+    payableUnits: number;
+    baseEarnings: number;
+    attendanceDeduction: number;
+    bonuses: number;
+    deductions: number;
+    current80Payout: number;
+    current20Retained: number;
+    previousRetentionReleased: number;
+    netPayable: number;
+  };
+}) {
+  const access = await requireAccess('admin');
+  if (!access.allowed) return { success: false as const, error: 'Unauthorized.' };
+
+  const allowedStatuses = new Set(['draft', 'reviewed', 'finalised', 'paid']);
+  if (!allowedStatuses.has(input.status)) {
+    return { success: false as const, error: 'Invalid payroll snapshot status.' };
+  }
+
+  const pb = await getPbClient();
+  const existing = await pb
+    .collection('payroll_snapshots')
+    .getFullList({ filter: `staff = "${input.staffId}" && month = "${input.month}"` })
+    .catch(() => []);
+
+  const paidDateValue =
+    input.status === 'paid'
+      ? input.paidDate || getTodayIST()
+      : existing[0]?.paid_date || '';
+
+  try {
+    if (existing.length > 0) {
+      await pb.collection('payroll_snapshots').update(existing[0].id, {
+        status: input.status,
+        paid_date: paidDateValue,
+        ...(input.notes !== undefined ? { notes: input.notes } : {}),
+      });
+    } else if (input.fallbackSnapshot) {
+      await pb.collection('payroll_snapshots').create({
+        staff: input.staffId,
+        month: input.month,
+        payroll_mode: input.fallbackSnapshot.payrollMode,
+        manual_payable_units: input.fallbackSnapshot.manualPayableUnits,
+        payable_units: input.fallbackSnapshot.payableUnits,
+        base_earnings: input.fallbackSnapshot.baseEarnings,
+        attendance_deduction: input.fallbackSnapshot.attendanceDeduction,
+        bonuses: input.fallbackSnapshot.bonuses,
+        deductions: input.fallbackSnapshot.deductions,
+        current_80_payout: input.fallbackSnapshot.current80Payout,
+        current_20_retained: input.fallbackSnapshot.current20Retained,
+        previous_retention_released: input.fallbackSnapshot.previousRetentionReleased,
+        net_payable: input.fallbackSnapshot.netPayable,
+        status: input.status,
+        paid_date: paidDateValue,
+        notes: input.notes || '',
+      });
+    } else {
+      return { success: false as const, error: 'Payroll snapshot does not exist yet. Save a draft first.' };
+    }
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: friendlyWriteError(err, 'Could not update payroll snapshot status.'),
+    };
+  }
+
+  await logAudit({
+    actorLabel: 'Admin: Academy Director',
+    action: `PAYROLL_SNAPSHOT_${input.status.toUpperCase()}`,
+    entity: 'payroll_snapshots',
+    entityId: `${input.staffId}:${input.month}`,
+    before: existing[0] ? { status: existing[0].status } : null,
+    after: { status: input.status, paid_date: paidDateValue, administrativeRecordOnly: true },
+  });
+
+  revalidatePath('/admin');
+  return { success: true as const };
 }

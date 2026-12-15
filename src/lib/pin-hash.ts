@@ -169,11 +169,25 @@ export async function verifyPinDual(
   return { valid: false, needsMigration: false, isTemporary: false };
 }
 
+const TRIVIAL_4_DIGIT_PINS = new Set([
+  '0000', '1111', '2222', '3333', '4444',
+  '5555', '6666', '7777', '8888', '9999',
+  '0123', '1234', '2345', '3456', '4567',
+  '5678', '6789', '9876', '8765', '7654',
+  '6543', '5432', '4321', '3210',
+]);
+
 /**
- * Generates a cryptographically secure random 6-digit numeric temporary PIN.
+ * Generates a cryptographically secure random 4-digit numeric temporary PIN.
  * Eliminates shared default PIN vulnerability by ensuring new accounts receive unique credentials.
- * Avoids trivial sequences (e.g., 000000, 123456).
+ * Avoids trivial sequences (e.g., 0000, 1111, 1234).
  */
 export function generateTemporaryPin(): string {
+  for (let attempt = 0; attempt < 32; attempt++) {
+    const candidate = crypto.randomInt(1000, 10000).toString();
+    if (!TRIVIAL_4_DIGIT_PINS.has(candidate)) {
+      return candidate;
+    }
+  }
   return crypto.randomInt(1000, 10000).toString();
 }

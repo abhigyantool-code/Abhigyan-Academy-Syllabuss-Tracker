@@ -9,7 +9,17 @@ import {
   bulkImportStudentsCsvAction,
   resetStudentPinAction,
 } from '@/app/actions/admin-actions';
-import { Plus, Edit2, Upload, Download, KeyRound, ExternalLink } from 'lucide-react';
+import { Plus, Edit2, Upload, Download, KeyRound, ExternalLink, AlertCircle } from 'lucide-react';
+
+interface EnrollmentItem {
+  id: string;
+  course: string;
+  course_code?: string;
+  course_name?: string;
+  batch: string;
+  active?: boolean;
+  created?: string;
+}
 
 interface StudentItem {
   id: string;
@@ -18,6 +28,7 @@ interface StudentItem {
   active: boolean;
   enrolled_course_ids: string[];
   enrolled_course_codes: string;
+  enrollments?: EnrollmentItem[];
 }
 
 interface CourseItem {
@@ -35,6 +46,8 @@ export function StudentsManager({ students, courses }: StudentsManagerProps) {
   const router = useRouter();
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingStudent, setEditingStudent] = useState<StudentItem | null>(null);
+  const [editingBatches, setEditingBatches] = useState<Record<string, string>>({});
+  const [editError, setEditError] = useState<string | null>(null);
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [csvText, setCsvText] = useState(
     `Roll No,Name,Course Code\nABG-2026-011,Vikas Tripathi,NDA\nABG-2026-012,Rohan Malhotra,CDS\nABG-2026-013,Sneha Kulkarni,SSBGD`
@@ -46,11 +59,13 @@ export function StudentsManager({ students, courses }: StudentsManagerProps) {
   // PIN Reset state
   const [pinResetStudent, setPinResetStudent] = useState<StudentItem | null>(null);
   const [newPin, setNewPin] = useState('');
+  const [pinError, setPinError] = useState<string | null>(null);
   const [pinBusy, setPinBusy] = useState(false);
 
   // New form state
   const [rollNo, setRollNo] = useState('');
   const [name, setName] = useState('');
+  const [newBatch, setNewBatch] = useState('General');
   const [selectedCourses, setSelectedCourses] = useState<string[]>([]);
 
   const computeNextRollNo = (courseId: string) => {
@@ -69,13 +84,41 @@ export function StudentsManager({ students, courses }: StudentsManagerProps) {
     return `${prefix}-${String(maxNum + 1).padStart(2, '0')}`;
   };
 
+  const [createError, setCreateError] = useState<string | null>(null);
+
+  const openEditStudent = (stu: StudentItem) => {
+    setEditError(null);
+    const batchMap: Record<string, string> = {};
+    for (const en of stu.enrollments || []) {
+      batchMap[en.course] = en.batch || 'General';
+    }
+    for (const cId of stu.enrolled_course_ids || []) {
+      if (!(cId in batchMap)) batchMap[cId] = 'General';
+    }
+    setEditingBatches(batchMap);
+    setEditingStudent({ ...stu });
+  };
+
   const handleCreateStudent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!rollNo.trim() || !name.trim()) return;
+    setCreateError(null);
     try {
-      const res = await createStudentAction(rollNo, name, selectedCourses);
+      const res = await createStudentAction(
+        rollNo,
+        name,
+        selectedCourses,
+        undefined,
+        newBatch.trim() || 'General'
+      );
+      if (!res.success) {
+        setCreateError(res.error);
+        setMsg({ text: res.error, type: 'error' });
+        return;
+      }
       setRollNo('');
       setName('');
+      setNewBatch('General');
       setSelectedCourses([]);
       setShowAddModal(false);
       router.refresh();
@@ -84,25 +127,37 @@ export function StudentsManager({ students, courses }: StudentsManagerProps) {
         type: 'success',
       });
     } catch (err: any) {
-      setMsg({ text: err.message || 'Failed to create student', type: 'error' });
+      const text = err?.message || 'Failed to create student';
+      setCreateError(text);
+      setMsg({ text, type: 'error' });
     }
   };
 
   const handleUpdateStudent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingStudent) return;
+    setEditError(null);
     try {
-      await updateStudentAction(
+      const res = await updateStudentAction(
         editingStudent.id,
         editingStudent.roll_no,
         editingStudent.name,
         editingStudent.active,
-        editingStudent.enrolled_course_ids || []
+        editingStudent.enrolled_course_ids || [],
+        editingBatches
       );
+      if (!res.success) {
+        setEditError(res.error);
+        setMsg({ text: res.error, type: 'error' });
+        return;
+      }
       setEditingStudent(null);
+      router.refresh();
       setMsg({ text: 'Student record updated!', type: 'success' });
     } catch (err: any) {
-      setMsg({ text: err.message || 'Update failed', type: 'error' });
+      const text = err?.message || 'Update failed';
+      setEditError(text);
+      setMsg({ text, type: 'error' });
     }
   };
 
@@ -110,7 +165,12 @@ export function StudentsManager({ students, courses }: StudentsManagerProps) {
     if (!csvText.trim()) return;
     try {
       const res = await bulkImportStudentsCsvAction(csvText);
+      if (!res.success) {
+        setMsg({ text: res.error || 'Bulk import failed', type: 'error' });
+        return;
+      }
       setShowBulkModal(false);
+      router.refresh();
       let reportText = `Imported ${res.count} students successfully!`;
       if (res.generatedPins && res.generatedPins.length > 0) {
         if (res.generatedPins.length <= 5) {
@@ -120,7 +180,7 @@ export function StudentsManager({ students, courses }: StudentsManagerProps) {
         }
       }
       if (res.errors && res.errors.length > 0) {
-        reportText += ` (${res.errors.length} failed).`;
+        reportText += ` (${res.errors.length} failed: ${res.errors.slice(0, 2).join('; ')})`;
       }
       setMsg({ text: reportText, type: res.count > 0 ? 'success' : 'error' });
     } catch (err: any) {
@@ -131,21 +191,32 @@ export function StudentsManager({ students, courses }: StudentsManagerProps) {
   const handlePinReset = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!pinResetStudent) return;
-    if (newPin && !/^\d{4,8}$/.test(newPin)) {
-      setMsg({ text: 'PIN must be 4–8 numeric digits.', type: 'error' });
+    setPinError(null);
+    if (newPin && !/^\d{4}$/.test(newPin)) {
+      const text = 'PIN must be exactly 4 numeric digits.';
+      setPinError(text);
+      setMsg({ text, type: 'error' });
       return;
     }
     setPinBusy(true);
     try {
       const res = await resetStudentPinAction(pinResetStudent.id, newPin.trim() || undefined);
+      if (!res.success) {
+        setPinError(res.error);
+        setMsg({ text: res.error, type: 'error' });
+        return;
+      }
       setPinResetStudent(null);
       setNewPin('');
+      router.refresh();
       setMsg({
         text: `PIN for ${pinResetStudent.name} reset successfully! Temporary PIN: ${res.temporaryPin}`,
         type: 'success',
       });
     } catch (err: any) {
-      setMsg({ text: err.message || 'PIN reset failed', type: 'error' });
+      const text = err?.message || 'PIN reset failed';
+      setPinError(text);
+      setMsg({ text, type: 'error' });
     } finally {
       setPinBusy(false);
     }
@@ -171,9 +242,9 @@ export function StudentsManager({ students, courses }: StudentsManagerProps) {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-900/80 border border-slate-800 p-4 rounded-xl">
         <div>
-          <h3 className="text-sm font-bold text-white uppercase tracking-wider">Students & Course Enrollments</h3>
+          <h3 className="text-sm font-bold text-white uppercase tracking-wider">Students &amp; Course Enrollments</h3>
           <p className="text-xs text-slate-400">
-            Registered students allowed to submit verified class topics ({students.length} total).
+            Registered students allowed to submit daily class logs ({students.length} total).
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -185,7 +256,10 @@ export function StudentsManager({ students, courses }: StudentsManagerProps) {
             <span>Bulk Import CSV</span>
           </button>
           <button
-            onClick={() => setShowAddModal(true)}
+            onClick={() => {
+              setCreateError(null);
+              setShowAddModal(true);
+            }}
             className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-3 py-2 rounded-lg transition-colors shadow-sm"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -224,7 +298,7 @@ export function StudentsManager({ students, courses }: StudentsManagerProps) {
             <tr>
               <th className="py-2.5 px-3 w-44 border-r border-slate-800/80">Roll Number</th>
               <th className="py-2.5 px-4 border-r border-slate-800/80">Student Name</th>
-              <th className="py-2.5 px-4 border-r border-slate-800/80">Enrolled Courses</th>
+              <th className="py-2.5 px-4 border-r border-slate-800/80">Courses &amp; Batches</th>
               <th className="py-2.5 px-3 w-28 text-center border-r border-slate-800/80">Status</th>
               <th className="py-2.5 px-3 w-40 text-right">Actions</th>
             </tr>
@@ -243,63 +317,67 @@ export function StudentsManager({ students, courses }: StudentsManagerProps) {
                 return matchesQuery && matchesCourse;
               })
               .map((stu) => (
-              <tr key={stu.id} className="hover:bg-slate-900/60 transition-colors text-slate-300">
-                <td className="py-2.5 px-3 font-mono font-bold text-slate-200 border-r border-slate-800/60 whitespace-nowrap">
-                  <div className="flex items-center gap-2">
-                    <span className="whitespace-nowrap">{stu.roll_no}</span>
-                    {(stu.roll_no.startsWith('BOT') || stu.roll_no.startsWith('TEST') || stu.name.startsWith('ZZ_TEST')) && (
-                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold font-mono bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                        TEST/BOT
-                      </span>
-                    )}
-                  </div>
-                </td>
-                <td className="py-2.5 px-4 font-semibold text-slate-100 border-r border-slate-800/60">
-                  {stu.name}
-                </td>
-                <td className="py-2.5 px-4 border-r border-slate-800/60">
-                  <span className="font-mono text-xs text-indigo-300 bg-indigo-500/10 border border-indigo-500/20 px-2 py-0.5 rounded">
-                    {stu.enrolled_course_codes}
-                  </span>
-                </td>
-                <td className="py-2.5 px-3 text-center border-r border-slate-800/60">
-                  <span
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                      stu.active
-                        ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                        : 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
-                    }`}
-                  >
-                    {stu.active ? 'Active' : 'Inactive'}
-                  </span>
-                </td>
-                <td className="py-2.5 px-3 text-right">
-                  <div className="flex items-center justify-end gap-1.5">
-                    <Link
-                      href={`/student?studentId=${stu.id}`}
-                      className="p-1 rounded hover:bg-indigo-500/20 text-indigo-400 hover:text-indigo-300"
-                      title="Inspect Student Progress & Audit Timeline"
+                <tr key={stu.id} className="hover:bg-slate-900/60 transition-colors text-slate-300">
+                  <td className="py-2.5 px-3 font-mono font-bold text-slate-200 border-r border-slate-800/60 whitespace-nowrap">
+                    <div className="flex items-center gap-2">
+                      <span className="whitespace-nowrap">{stu.roll_no}</span>
+                      {(stu.roll_no.startsWith('BOT') || stu.roll_no.startsWith('TEST') || stu.name.startsWith('ZZ_TEST')) && (
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold font-mono bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                          TEST/BOT
+                        </span>
+                      )}
+                    </div>
+                  </td>
+                  <td className="py-2.5 px-4 font-semibold text-slate-100 border-r border-slate-800/60">
+                    {stu.name}
+                  </td>
+                  <td className="py-2.5 px-4 border-r border-slate-800/60">
+                    <span className="font-mono text-xs text-indigo-300 bg-indigo-500/10 border border-indigo-500/20 px-2 py-0.5 rounded">
+                      {stu.enrolled_course_codes}
+                    </span>
+                  </td>
+                  <td className="py-2.5 px-3 text-center border-r border-slate-800/60">
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                        stu.active
+                          ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                          : 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
+                      }`}
                     >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </Link>
-                    <button
-                      onClick={() => { setPinResetStudent(stu); setNewPin(''); }}
-                      className="p-1 rounded hover:bg-amber-500/20 text-amber-400 hover:text-amber-300"
-                      title="Reset PIN"
-                    >
-                      <KeyRound className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => setEditingStudent(stu)}
-                      className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-200"
-                      title="Edit Student"
-                    >
-                      <Edit2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
+                      {stu.active ? 'Active' : 'Inactive'}
+                    </span>
+                  </td>
+                  <td className="py-2.5 px-3 text-right">
+                    <div className="flex items-center justify-end gap-1.5">
+                      <Link
+                        href={`/student?studentId=${stu.id}`}
+                        className="p-1 rounded hover:bg-indigo-500/20 text-indigo-400 hover:text-indigo-300"
+                        title="Inspect Student Progress & Audit Timeline"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </Link>
+                      <button
+                        onClick={() => {
+                          setPinResetStudent(stu);
+                          setNewPin('');
+                          setPinError(null);
+                        }}
+                        className="p-1 rounded hover:bg-amber-500/20 text-amber-400 hover:text-amber-300"
+                        title="Reset PIN"
+                      >
+                        <KeyRound className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => openEditStudent(stu)}
+                        className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-200"
+                        title="Edit Student"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
           </tbody>
         </table>
       </div>
@@ -310,6 +388,12 @@ export function StudentsManager({ students, courses }: StudentsManagerProps) {
           <div className="bg-slate-900 border border-slate-800 rounded-xl max-w-md w-full p-5 space-y-4 shadow-2xl">
             <h3 className="text-base font-bold text-white">Enroll New Student</h3>
             <form onSubmit={handleCreateStudent} className="space-y-3">
+              {createError && (
+                <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-400 flex-shrink-0 mt-0.5" />
+                  <span className="font-medium leading-relaxed">{createError}</span>
+                </div>
+              )}
               <div>
                 <label className="text-xs font-semibold text-slate-400 block mb-1">
                   Roll Number <span className="text-[10px] text-emerald-400">(Auto-generated from course)</span>
@@ -331,6 +415,16 @@ export function StudentsManager({ students, courses }: StudentsManagerProps) {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Siddharth Joshi"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-400 block mb-1">Batch</label>
+                <input
+                  type="text"
+                  value={newBatch}
+                  onChange={(e) => setNewBatch(e.target.value)}
+                  placeholder="e.g. General, NDA-Morning"
                   className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500"
                 />
               </div>
@@ -387,9 +481,15 @@ export function StudentsManager({ students, courses }: StudentsManagerProps) {
       {/* Edit Student Modal */}
       {editingStudent && (
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+          <div className="bg-slate-900 border border-slate-800 rounded-xl max-w-md w-full p-5 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
             <h3 className="text-base font-bold text-white">Edit Student Details</h3>
             <form onSubmit={handleUpdateStudent} className="space-y-3">
+              {editError && (
+                <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-400 flex-shrink-0 mt-0.5" />
+                  <span className="font-medium leading-relaxed">{editError}</span>
+                </div>
+              )}
               <div>
                 <label className="text-xs font-semibold text-slate-400 block mb-1">Roll Number</label>
                 <input
@@ -412,28 +512,47 @@ export function StudentsManager({ students, courses }: StudentsManagerProps) {
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-slate-400 block mb-1">Enrolled Courses</label>
-                <div className="space-y-1.5 border border-slate-800 rounded-lg p-2.5 bg-slate-950 max-h-40 overflow-y-auto">
+                <label className="text-xs font-semibold text-slate-400 block mb-1">
+                  Enrolled Courses &amp; Batch Assignment
+                </label>
+                <div className="space-y-2 border border-slate-800 rounded-lg p-2.5 bg-slate-950 max-h-52 overflow-y-auto">
                   {courses.map((c) => {
                     const isChecked = (editingStudent.enrolled_course_ids || []).includes(c.id);
                     return (
-                      <label key={c.id} className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={() => {
-                            const current = editingStudent.enrolled_course_ids || [];
-                            const updated = isChecked
-                              ? current.filter((id) => id !== c.id)
-                              : [...current, c.id];
-                            setEditingStudent({ ...editingStudent, enrolled_course_ids: updated });
-                          }}
-                          className="rounded border-slate-800 bg-slate-900 text-indigo-600 focus:ring-0"
-                        />
-                        <span>
-                          {c.name} ({c.code})
-                        </span>
-                      </label>
+                      <div key={c.id} className="flex items-center justify-between gap-2 text-xs text-slate-300">
+                        <label className="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => {
+                              const current = editingStudent.enrolled_course_ids || [];
+                              const updated = isChecked
+                                ? current.filter((id) => id !== c.id)
+                                : [...current, c.id];
+                              setEditingStudent({ ...editingStudent, enrolled_course_ids: updated });
+                              if (!isChecked && !(c.id in editingBatches)) {
+                                setEditingBatches((prev) => ({ ...prev, [c.id]: 'General' }));
+                              }
+                            }}
+                            className="rounded border-slate-800 bg-slate-900 text-indigo-600 focus:ring-0"
+                          />
+                          <span className="truncate">
+                            {c.name} ({c.code})
+                          </span>
+                        </label>
+                        {isChecked && (
+                          <input
+                            type="text"
+                            aria-label={`Batch for ${c.code}`}
+                            value={editingBatches[c.id] ?? 'General'}
+                            onChange={(e) =>
+                              setEditingBatches((prev) => ({ ...prev, [c.id]: e.target.value }))
+                            }
+                            placeholder="Batch"
+                            className="w-28 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[11px] font-mono text-indigo-200 focus:outline-none focus:border-indigo-500"
+                          />
+                        )}
+                      </div>
                     );
                   })}
                 </div>
@@ -482,7 +601,7 @@ export function StudentsManager({ students, courses }: StudentsManagerProps) {
             </h3>
             <div className="flex items-center justify-between text-xs text-slate-400">
               <p>
-                Format: <code className="bg-slate-950 px-1 py-0.5 rounded text-slate-300">Roll No,Name,Course Code</code>
+                Format: <code className="bg-slate-950 px-1 py-0.5 rounded text-slate-300">Roll No,Name,Course Code[,4-Digit PIN]</code>
               </p>
               <a
                 href="/templates/students_roster_template.csv"
@@ -518,6 +637,7 @@ export function StudentsManager({ students, courses }: StudentsManagerProps) {
           </div>
         </div>
       )}
+
       {/* PIN Reset Modal */}
       {pinResetStudent && (
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
@@ -527,27 +647,37 @@ export function StudentsManager({ students, courses }: StudentsManagerProps) {
               Reset PIN — {pinResetStudent.name}
             </h3>
             <p className="text-xs text-slate-400">
-              Enter a custom 4–8 digit numeric PIN, or leave blank to automatically generate a secure 6-digit temporary PIN.
+              Enter a custom 4-digit numeric PIN (e.g. 0000, 1234, or any 4 digits), or leave blank to automatically generate a random 4-digit PIN.
             </p>
             <form onSubmit={handlePinReset} className="space-y-3">
+              {pinError && (
+                <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-400 flex-shrink-0 mt-0.5" />
+                  <span>{pinError}</span>
+                </div>
+              )}
               <div>
                 <label className="text-xs font-semibold text-slate-400 block mb-1">
-                  New PIN (Optional — leave empty to auto-generate)
+                  New 4-Digit PIN (Optional — leave empty to auto-generate)
                 </label>
                 <input
                   type="text"
                   inputMode="numeric"
-                  maxLength={8}
+                  maxLength={4}
                   value={newPin}
-                  onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ''))}
-                  placeholder="Leave empty for auto-generated PIN"
+                  onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  placeholder="4 digits (or leave empty)"
                   className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-amber-500"
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => { setPinResetStudent(null); setNewPin(''); }}
+                  onClick={() => {
+                    setPinResetStudent(null);
+                    setNewPin('');
+                    setPinError(null);
+                  }}
                   className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700"
                 >
                   Cancel

@@ -114,9 +114,10 @@ export async function getAdminExecutiveDashboardData(courseFilter?: string): Pro
 
   const genuineTeachers = allTeachers.filter((t: any) => !isTestAccount(t.name, t.phone));
   const genuineStudents = allStudents.filter(
-    (s: any) => !isTestAccount(s.name, s.phone) && !String(s.roll_no || '').startsWith('BOT-')
+    (s: any) => !isTestAccount(s.name, s.roll_no) && !isTestAccount(s.name, s.phone)
   );
   const genuineStudentIds = new Set(genuineStudents.map((s: any) => s.id));
+  const genuineStudentMap = new Map(genuineStudents.map((s: any) => [s.id, s]));
 
   // Filter subjects & topics to genuine courses (and optional selectedCourseId)
   const activeSubjects = allSubjects.filter(
@@ -153,7 +154,9 @@ export async function getAdminExecutiveDashboardData(courseFilter?: string): Pro
     const cTopics = allTopics.filter((t: any) => cSubIds.has(t.subject));
     const cCovered = cTopics.filter((t: any) => coveredTopicIds.has(t.id)).length;
     const cEnrolled = new Set(
-      allEnrollments.filter((e: any) => e.course === c.id && genuineStudentIds.has(e.student)).map((e: any) => e.student)
+      allEnrollments
+        .filter((e: any) => e.active !== false && e.course === c.id && genuineStudentIds.has(e.student))
+        .map((e: any) => e.student)
     ).size;
     const cSessions = allTeachingRecords.filter((tr: any) => tr.course === c.id && tr.status === 'completed').length;
     return {
@@ -189,7 +192,9 @@ export async function getAdminExecutiveDashboardData(courseFilter?: string): Pro
         return t.specific_date === today || (!t.specific_date && t.day_of_week === dow);
       });
 
-  const todayRecords = genuineTeachingRecords.filter((tr: any) => tr.session_date === today && tr.status === 'completed');
+  const todayRecords = genuineTeachingRecords.filter(
+    (tr: any) => String(tr.session_date || '').split(' ')[0] === today && tr.status === 'completed'
+  );
   const completedTimetableIds = new Set(todayRecords.map((tr: any) => tr.timetable_id).filter(Boolean));
   const isSlotCompleted = (slot: any) => completedTimetableIds.has(slot.id);
 
@@ -231,22 +236,44 @@ export async function getAdminExecutiveDashboardData(courseFilter?: string): Pro
     };
   });
 
-  // Attendance summary for today (only students with a scheduled class today)
-  const scheduledCourseIdsToday = new Set(todaySlots.map((s: any) => s.course));
-  const isNonOperatingDay = isSunday || hasGlobalHoliday || scheduledCourseIdsToday.size === 0;
+  // Attendance summary for today (per (course_id, batch) enrollment pair matching scheduled slots)
+  const isNonOperatingDay = isSunday || hasGlobalHoliday || todaySlots.length === 0;
   const eligibleStudentIds = new Set<string>();
   if (!isNonOperatingDay) {
     for (const enr of allEnrollments as any[]) {
+      if (enr.active === false) continue;
       if (!genuineStudentIds.has(enr.student)) continue;
-      if (!scheduledCourseIdsToday.has(enr.course)) continue;
-      const stu = genuineStudents.find((s: any) => s.id === enr.student);
-      if (stu?.created && String(stu.created).slice(0, 10) > today) continue;
-      eligibleStudentIds.add(enr.student);
+      if (selectedCourseId !== 'ALL' && enr.course !== selectedCourseId) continue;
+
+      const stu = genuineStudentMap.get(enr.student);
+      if (!stu) continue;
+      if (stu.created && String(stu.created).slice(0, 10) > today) continue;
+      if (enr.created && String(enr.created).slice(0, 10) > today) continue;
+
+      const enrBatch = String(enr.batch || '').trim().toLowerCase();
+      const hasMatchingSlot = todaySlots.some((slot: any) => {
+        if (slot.course !== enr.course) return false;
+        const slotBatch = String(slot.batch || '').trim().toLowerCase();
+        return !slotBatch || slotBatch === enrBatch;
+      });
+      if (hasMatchingSlot) {
+        eligibleStudentIds.add(enr.student);
+      }
     }
   }
+  const filteredTodayEntries = (allEntries as any[]).filter(
+    (e) =>
+      genuineStudentIds.has(e.student) &&
+      (selectedCourseId === 'ALL' || e.course === selectedCourseId)
+  );
   const presentIds = new Set(
-    (allEntries as any[])
-      .filter((e) => eligibleStudentIds.has(e.student) && (selectedCourseId === 'ALL' || e.course === selectedCourseId))
+    filteredTodayEntries
+      .filter(
+        (e) =>
+          eligibleStudentIds.has(e.student) &&
+          e.review_status !== 'VIOLATION' &&
+          e.review_status !== 'rejected'
+      )
       .map((e) => e.student)
   );
   const eligibleCount = eligibleStudentIds.size;
@@ -278,7 +305,7 @@ export async function getAdminExecutiveDashboardData(courseFilter?: string): Pro
       presentStudents: presentCount,
       absentStudents: absentCount,
       attendancePct: eligibleCount > 0 ? Number(((presentCount / eligibleCount) * 100).toFixed(1)) : 0,
-      totalLogsSubmitted: (allEntries as any[]).filter((e) => genuineStudentIds.has(e.student)).length,
+      totalLogsSubmitted: filteredTodayEntries.length,
     },
     schedule: {
       date: today,

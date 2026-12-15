@@ -4,14 +4,12 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { studentLoginAction } from '@/app/actions/auth-actions';
 import {
-  GraduationCap,
   KeyRound,
   ArrowRight,
   Loader2,
   AlertCircle,
   ShieldCheck,
   User,
-  ChevronDown,
 } from 'lucide-react';
 
 export interface SafeStudentItem {
@@ -43,8 +41,8 @@ export function StudentLoginForm({ students }: StudentLoginFormProps) {
       setError('Please select or enter your Student Roll Number.');
       return;
     }
-    if (!pin.trim()) {
-      setError('Please enter your 4–8 digit Student PIN.');
+    if (!/^\d{4}$/.test(pin.trim())) {
+      setError('Please enter your 4-digit Student PIN.');
       return;
     }
 
@@ -137,7 +135,7 @@ export function StudentLoginForm({ students }: StudentLoginFormProps) {
           </p>
         </div>
 
-        {/* Student 4-8 Digit PIN */}
+        {/* Student 4-Digit PIN */}
         <div>
           <div className="flex items-center justify-between mb-1.5">
             <label className="text-xs font-bold text-zinc-300 flex items-center gap-1.5">
@@ -145,18 +143,18 @@ export function StudentLoginForm({ students }: StudentLoginFormProps) {
               Student PIN
             </label>
             <span className="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full">
-              4–8 Digits
+              4-Digit PIN
             </span>
           </div>
           <input
             type="password"
             inputMode="numeric"
-            pattern="[0-9]*"
-            maxLength={8}
+            pattern="[0-9]{4}"
+            maxLength={4}
             required
-            placeholder="Enter your security PIN"
+            placeholder="Enter 4-digit PIN"
             value={pin}
-            onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+            onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
             className="w-full bg-zinc-950/80 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-center text-lg font-mono tracking-widest font-black text-white placeholder:text-zinc-600 placeholder:text-xs placeholder:font-normal placeholder:tracking-normal focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all"
           />
           <p className="text-[11px] text-zinc-500 mt-1.5">

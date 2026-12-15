@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { clearFlaggedEntry, confirmViolation } from '@/app/actions/admin-actions';
 import { formatISTDate, formatISTDateTime } from '@/lib/date-utils';
-import { ShieldAlert, CheckCircle2, XCircle, AlertTriangle, Smartphone, User, BookOpen } from 'lucide-react';
+import { ShieldAlert, CheckCircle2, XCircle, AlertTriangle } from 'lucide-react';
 
 interface ReviewQueueItem {
   id: string;
@@ -29,6 +30,7 @@ interface ReviewQueueProps {
 }
 
 export function ReviewQueue({ entries }: ReviewQueueProps) {
+  const router = useRouter();
   const [msg, setMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
   const [processingId, setProcessingId] = useState<string | null>(null);
 
@@ -36,15 +38,25 @@ export function ReviewQueue({ entries }: ReviewQueueProps) {
     setProcessingId(entryId);
     try {
       if (action === 'CLEARED') {
-        await clearFlaggedEntry(entryId);
+        const res = await clearFlaggedEntry(entryId);
+        if (!res.success) {
+          setMsg({ text: res.error, type: 'error' });
+          return;
+        }
+        router.refresh();
         setMsg({
-          text: `Entry cleared and approved for syllabus coverage.`,
+          text: `Anomaly flag cleared; submission marked CLEARED.`,
           type: 'success',
         });
       } else {
-        await confirmViolation(entryId);
+        const res = await confirmViolation(entryId);
+        if (!res.success) {
+          setMsg({ text: res.error, type: 'error' });
+          return;
+        }
+        router.refresh();
         setMsg({
-          text: `Entry marked as violation and rejected.`,
+          text: `Entry marked as VIOLATION and excluded from attendance and syllabus counts.`,
           type: 'success',
         });
       }
@@ -83,7 +95,7 @@ export function ReviewQueue({ entries }: ReviewQueueProps) {
             </span>
           </h3>
           <p className="text-xs text-slate-400">
-            Submissions flagged for rapid submission bursts, sequence jumping, or multi-student device reuse.
+            Admin-only misuse anomaly check for submissions flagged for rapid bursts, sequence jumping, or multi-student device reuse.
           </p>
         </div>
       </div>
@@ -93,7 +105,7 @@ export function ReviewQueue({ entries }: ReviewQueueProps) {
         <div className="bg-slate-900/40 border border-dashed border-slate-800 rounded-xl p-12 text-center text-slate-500">
           <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2 opacity-60" />
           <p className="text-sm font-semibold text-slate-300">Review queue is empty</p>
-          <p className="text-xs text-slate-500 mt-1">All student submissions are verified and clear of misuse flags.</p>
+          <p className="text-xs text-slate-500 mt-1">No student submissions currently flagged for anomaly review.</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4">

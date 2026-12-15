@@ -151,9 +151,9 @@ export function ReportsManager({
         tr.teacher_id === selectedTeacherId &&
         !tr.is_voided &&
         tr.session_date >= cutoffDate &&
-        tr.session_date <= today
+        tr.session_date <= endDate
     );
-  }, [teachingRecords, selectedTeacherId, cutoffDate, today]);
+  }, [teachingRecords, selectedTeacherId, cutoffDate, endDate]);
 
   // 3. Batch-wise Summary
   const batchSummaries = useMemo(() => {
@@ -162,16 +162,20 @@ export function ReportsManager({
         (s) => s.active && (s.enrolled_course_ids || []).includes(c.id)
       ).length;
       const batchLogs = entries.filter(
-        (e) => e.course_id === c.id && e.class_date >= cutoffDate && e.class_date <= today
+        (e) => e.course_id === c.id && e.class_date >= cutoffDate && e.class_date <= endDate
       );
       const batchSessions = teachingRecords.filter(
         (tr) =>
           tr.course_code === c.code &&
           !tr.is_voided &&
           tr.session_date >= cutoffDate &&
-          tr.session_date <= today
+          tr.session_date <= endDate
       );
-      const uniqueTopicsCovered = new Set(batchSessions.map((s) => `${s.subject_name}:${s.topic_seq}`)).size;
+      const uniqueTopicsCovered = new Set(
+        batchSessions
+          .filter((s) => s.topic_seq > 0)
+          .map((s) => `${s.subject_name}:${s.topic_seq}`)
+      ).size;
       return {
         id: c.id,
         code: c.code,
@@ -182,7 +186,7 @@ export function ReportsManager({
         uniqueTopicsCovered,
       };
     });
-  }, [courses, students, entries, teachingRecords, cutoffDate, today]);
+  }, [courses, students, entries, teachingRecords, cutoffDate, endDate]);
 
   const handleExportCsv = () => {
     if (reportType === 'student') {
@@ -211,7 +215,9 @@ export function ReportsManager({
           s.teacher_name,
           s.course_code,
           s.subject_name,
-          `#${s.topic_seq} ${s.topic_name}`,
+          s.topic_seq
+            ? `#${s.topic_seq} ${s.topic_name}`
+            : s.topic_name || 'General Session (No Topic)',
           s.status,
         ])
       );
@@ -427,7 +433,13 @@ export function ReportsManager({
             <div className="bg-slate-900/70 border border-slate-800 rounded-xl p-3.5">
               <span className="text-[11px] text-slate-400 uppercase font-mono">Topics Covered</span>
               <div className="text-xl font-black text-indigo-400 font-mono mt-1">
-                {new Set(teacherSessions.map((s) => `${s.subject_name}:${s.topic_seq}`)).size}
+                {
+                  new Set(
+                    teacherSessions
+                      .filter((s) => s.topic_seq > 0)
+                      .map((s) => `${s.subject_name}:${s.topic_seq}`)
+                  ).size
+                }
               </div>
             </div>
           </div>
@@ -455,7 +467,10 @@ export function ReportsManager({
                       <td className="py-2 px-3 font-mono border-r border-slate-800/60">{s.session_date}</td>
                       <td className="py-2 px-3 font-mono text-indigo-300 border-r border-slate-800/60">{s.course_code}</td>
                       <td className="py-2 px-3 border-r border-slate-800/60">{s.subject_name}</td>
-                      <td className="py-2 px-3">#{s.topic_seq} • {s.topic_name}</td>
+                      <td className="py-2 px-3">
+                        {s.topic_seq ? `#${s.topic_seq} • ` : ''}
+                        {s.topic_name || 'General Session (No Topic)'}
+                      </td>
                     </tr>
                   ))
                 )}

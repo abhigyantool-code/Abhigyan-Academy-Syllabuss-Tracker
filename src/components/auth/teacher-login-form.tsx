@@ -55,7 +55,7 @@ export function TeacherLoginForm({ teachers, initialTab = 'faculty', portalMode 
       setError('Please enter your Student Roll Number.');
       return;
     }
-    if (!studentPin.trim()) {
+    if (!/^\d{4}$/.test(studentPin.trim())) {
       setError('Please enter your 4-digit PIN.');
       return;
     }
@@ -88,7 +88,7 @@ export function TeacherLoginForm({ teachers, initialTab = 'faculty', portalMode 
       setError('Please choose your faculty profile.');
       return;
     }
-    if (!pin.trim()) {
+    if (!/^\d{4}$/.test(pin.trim())) {
       setError('Please enter your 4-digit PIN.');
       return;
     }
@@ -243,15 +243,18 @@ export function TeacherLoginForm({ teachers, initialTab = 'faculty', portalMode 
                 Faculty 4-Digit PIN
               </label>
               <span className="text-[10px] font-mono text-indigo-400 bg-indigo-500/10 border border-indigo-500/20 px-2 py-0.5 rounded-full">
-                4–8 Digit PIN
+                4-Digit PIN
               </span>
             </div>
             <input
               type="password"
-              maxLength={8}
-              placeholder="Enter your PIN"
+              inputMode="numeric"
+              pattern="[0-9]{4}"
+              maxLength={4}
+              required
+              placeholder="Enter 4-digit PIN"
               value={pin}
-              onChange={(e) => setPin(e.target.value)}
+              onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
               className="w-full bg-zinc-950/80 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-center text-lg font-mono tracking-widest font-black text-white placeholder:text-zinc-600 placeholder:text-xs placeholder:font-normal placeholder:tracking-normal focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all"
             />
           </div>
@@ -304,18 +307,18 @@ export function TeacherLoginForm({ teachers, initialTab = 'faculty', portalMode 
                 Student 4-Digit PIN
               </label>
               <span className="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full">
-                4–8 Digit PIN
+                4-Digit PIN
               </span>
             </div>
             <input
               type="password"
               inputMode="numeric"
-              pattern="[0-9]*"
-              maxLength={8}
+              pattern="[0-9]{4}"
+              maxLength={4}
               required
-              placeholder="Enter your PIN"
+              placeholder="Enter 4-digit PIN"
               value={studentPin}
-              onChange={(e) => setStudentPin(e.target.value.replace(/\D/g, ''))}
+              onChange={(e) => setStudentPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
               className="w-full bg-zinc-950/80 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-sm font-mono font-bold text-white tracking-widest placeholder:text-zinc-600 placeholder:text-xs placeholder:font-sans placeholder:tracking-normal focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all"
             />
             <p className="text-[11px] text-zinc-500 mt-1.5">

@@ -126,10 +126,11 @@ export async function requireAccess(area: AccessArea | AccessArea[]): Promise<Ac
       session = await getAdminSession();
     }
   } else if (area === 'dashboard') {
-    // Shared route: accessible to both faculty and admin
-    session = await getFacultySession();
+    // Shared route: accessible to both admin and faculty.
+    // Check Admin first so an Admin with a concurrent teacher cookie accesses the Executive Dashboard.
+    session = await getAdminSession();
     if (!session) {
-      session = await getAdminSession();
+      session = await getFacultySession();
     }
   } else if (area === 'student' || area === 'submit') {
     session = await getStudentSession();

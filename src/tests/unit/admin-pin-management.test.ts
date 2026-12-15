@@ -13,13 +13,13 @@ import { signPayload, verifyPayload } from '../../lib/session';
 
 describe('Admin PIN Management & Temporary Credential Security', () => {
   describe('Temporary PIN Generator Security Properties', () => {
-    it('should generate a 6-digit numeric string', () => {
+    it('should generate a 4-digit numeric string', () => {
       const pin = generateTemporaryPin();
       assert.match(pin, /^\d{4}$/);
       assert.equal(pin.length, 4);
     });
 
-    it('should pass PIN strength validation as a strong non-trivial PIN', () => {
+    it('should pass PIN strength validation as a valid 4-digit PIN', () => {
       for (let i = 0; i < 20; i++) {
         const pin = generateTemporaryPin();
         const check = validateNewPinStrength(pin);
@@ -31,7 +31,7 @@ describe('Admin PIN Management & Temporary Credential Security', () => {
       const pins = new Set<string>();
       for (let i = 0; i < 50; i++) {
         const pin = generateTemporaryPin();
-        assert.equal(pin !== '123456' && pin !== '000000' && pin !== '111111', true);
+        assert.equal(pin !== '1234' && pin !== '0000' && pin !== '1111', true);
         pins.add(pin);
       }
       assert.ok(pins.size >= 45, 'Entropy expectation met');
@@ -40,8 +40,8 @@ describe('Admin PIN Management & Temporary Credential Security', () => {
 
   describe('PIN Reset State Transitions & Plaintext Purge Invariant', () => {
     it('should simulate resetting a student PIN: store scrypt hash, purge plaintext, and authenticate', async () => {
-      // Setup initial student record with old PIN
-      const oldPin = '582910';
+      // Setup initial student record with old 4-digit PIN
+      const oldPin = '5829';
       const oldHash = await hashPin(oldPin);
       const studentRecord = {
         id: 'stu_reset_test_01',
@@ -75,31 +75,32 @@ describe('Admin PIN Management & Temporary Credential Security', () => {
       assert.equal(studentRecord.pin, '', 'Plaintext pin column must remain empty');
     });
 
-    it('should reject invalid/non-numeric PINs and accept flexible 4-digit PINs during admin reset', () => {
-      const invalidPins = ['123', '123456789', 'abcd'];
+    it('should reject length != 4 or non-numeric PINs and accept 0000/1111/1234 during admin reset', () => {
+      const invalidPins = ['', '123', '12345', '123456', '123456789', 'abcd', '12a4'];
       for (const p of invalidPins) {
         const result = validateNewPinStrength(p);
         assert.equal(result.valid, false, `Invalid PIN should be rejected: ${p}`);
       }
-      const flexiblePins = ['1234', '0000', '1111'];
-      for (const p of flexiblePins) {
-        const result = validateNewPinStrength(p);
-        assert.equal(result.valid, true, `Flexible 4-digit PIN should be accepted: ${p}`);
-      }
-    });
-
-    it('should accept strong 6-digit or 8-digit custom PINs during admin reset', () => {
-      const validPins = ['8492', '5938', '0000'];
-      for (const p of validPins) {
+      const allowedPins = ['1234', '0000', '1111', '8492', '5938'];
+      for (const p of allowedPins) {
         const result = validateNewPinStrength(p);
         assert.equal(result.valid, true, `4-digit PIN should be accepted: ${p}`);
       }
     });
+
+    it('should allow duplicate 4-digit PINs across different users', async () => {
+      const sharedPin = '1234';
+      const hashA = await hashPin(sharedPin);
+      const hashB = await hashPin(sharedPin);
+      assert.notEqual(hashA, hashB, 'Salted scrypt hashes must differ even for duplicate PINs');
+      assert.equal((await verifyPinDual(sharedPin, hashA, '')).valid, true);
+      assert.equal((await verifyPinDual(sharedPin, hashB, '')).valid, true);
+    });
   });
 
   describe('Bulk Import CSV PIN Provisioning Logic', () => {
-    it('should parse optional PIN column from CSV and auto-generate unique temp PIN when omitted', async () => {
-      const csv = `Roll Number,Student Name,Course Code,Custom PIN\nNDA-101,Aarav Sharma,NDA,839201\nNDA-102,Vivaan Patel,NDA,\nNDA-103,Aditya Singh,NDA,`;
+    it('should parse optional 4-digit PIN column from CSV and auto-generate unique temp PIN when omitted or invalid', async () => {
+      const csv = `Roll Number,Student Name,Course Code,Custom PIN\nNDA-101,Aarav Sharma,NDA,8392\nNDA-102,Vivaan Patel,NDA,\nNDA-103,Aditya Singh,NDA,`;
       const rows = parseCsv(csv);
       assert.equal(rows.length, 4);
 
@@ -108,7 +109,7 @@ describe('Admin PIN Management & Temporary Credential Security', () => {
       for (let i = 1; i < rows.length; i++) {
         const [roll, name, , customPin] = rows[i];
         let pinToUse = customPin?.trim();
-        if (!pinToUse || !/^\d{4,8}$/.test(pinToUse)) {
+        if (!pinToUse || !/^\d{4}$/.test(pinToUse)) {
           pinToUse = generateTemporaryPin();
         }
         const pinHash = await hashPin(pinToUse);
@@ -121,11 +122,11 @@ describe('Admin PIN Management & Temporary Credential Security', () => {
         });
       }
 
-      // Check row 1 used custom PIN 839201
-      assert.equal(importedRecords[0].tempPin, '839201');
-      assert.equal(await (await verifyPinDual('839201', importedRecords[0].pinHash, '')).valid, true);
+      // Check row 1 used custom 4-digit PIN 8392
+      assert.equal(importedRecords[0].tempPin, '8392');
+      assert.equal((await verifyPinDual('8392', importedRecords[0].pinHash, '')).valid, true);
 
-      // Check row 2 and 3 received auto-generated 6-digit PINs
+      // Check row 2 and 3 received auto-generated 4-digit PINs
       assert.match(importedRecords[1].tempPin, /^\d{4}$/);
       assert.match(importedRecords[2].tempPin, /^\d{4}$/);
       assert.notEqual(importedRecords[1].tempPin, importedRecords[2].tempPin);
@@ -144,48 +145,19 @@ describe('Admin PIN Management & Temporary Credential Security', () => {
         const [, , , customPin] = rows[i];
         let pinToUse = customPin?.trim();
         if (pinToUse && validateNewPinStrength(pinToUse).valid) {
-          // Accepted flexible 4-digit PIN
+          // Accepted 4-digit PIN
         } else {
           pinToUse = generateTemporaryPin();
         }
 
-        assert.match(pinToUse, /^\d{4,8}$/);
+        assert.match(pinToUse, /^\d{4}$/);
         assert.equal(validateNewPinStrength(pinToUse).valid, true);
       }
     });
   });
 
-  describe('Default PIN (1234) Detection for Mandatory PIN Change', () => {
-    it('should flag mustChangePin: true when PIN entered is 1234', () => {
-      const pin = '1234';
-      const isDefault = pin.trim() === '1234';
-      assert.equal(isDefault, true);
-    });
-
-    it('should not flag mustChangePin for strong personal PINs', () => {
-      const pin = '849201';
-      const isDefault = pin.trim() === '1234';
-      assert.equal(isDefault, false);
-    });
-  });
-
-  describe('Session Token mustChangePin Lifecycle', () => {
-    it('should encode and preserve mustChangePin: true in signed session token', () => {
-      const payload = {
-        userId: 'student_test_1',
-        role: 'student' as const,
-        name: 'Test Student',
-        studentId: 'student_test_1',
-        mustChangePin: true,
-        createdAt: Date.now(),
-      };
-      const token = signPayload(payload);
-      const decoded = verifyPayload(token);
-      assert.ok(decoded);
-      assert.equal(decoded.mustChangePin, true);
-    });
-
-    it('should encode and preserve mustChangePin: false after PIN rotation', () => {
+  describe('Admin-Only PIN Management (No Self-Service PIN Rotation)', () => {
+    it('should not force mustChangePin rotation for 1234 or 0000 in session payloads', () => {
       const payload = {
         userId: 'student_test_1',
         role: 'student' as const,
@@ -293,12 +265,12 @@ describe('Admin PIN Management & Temporary Credential Security', () => {
       assert.equal(authRes.isTemporary, true);
 
       // Verify wrong PIN fails and reports isTemporary = false
-      const wrongRes = await verifyPinDual('999999', tempHash, '');
+      const wrongRes = await verifyPinDual('9999', tempHash, '');
       assert.equal(wrongRes.valid, false);
       assert.equal(Boolean(wrongRes.isTemporary), false);
 
-      // Simulate student rotating PIN to a personal PIN
-      const personalPin = '739204';
+      // Simulate admin resetting to a 4-digit PIN
+      const personalPin = '7392';
       const personalHash = await hashPin(personalPin);
       assert.equal(isTemporaryPinHash(personalHash), false);
 

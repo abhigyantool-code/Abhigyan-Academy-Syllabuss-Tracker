@@ -99,7 +99,11 @@ export function CurriculumManager({ courses, subjects, topics }: CurriculumManag
     e.preventDefault();
     if (!newSubjectName.trim()) return;
     try {
-      await createSubjectAction(selectedCourseId, newSubjectName, filteredSubjects.length + 1);
+      const res = await createSubjectAction(selectedCourseId, newSubjectName, filteredSubjects.length + 1);
+      if (!res.success) {
+        setMsg({ text: res.error, type: 'error' });
+        return;
+      }
       setNewSubjectName('');
       setShowAddSubject(false);
       router.refresh();
@@ -112,7 +116,12 @@ export function CurriculumManager({ courses, subjects, topics }: CurriculumManag
   const handleDeleteSubject = async (subjectId: string, name: string) => {
     if (!confirm(`Are you sure you want to delete subject "${name}" and all its topics?`)) return;
     try {
-      await deleteSubjectAction(subjectId);
+      const res = await deleteSubjectAction(subjectId);
+      if (!res.success) {
+        setMsg({ text: res.error, type: 'error' });
+        return;
+      }
+      router.refresh();
       setMsg({ text: 'Subject deleted successfully.', type: 'success' });
     } catch (err: any) {
       setMsg({ text: err.message || 'Failed to delete subject', type: 'error' });
@@ -125,11 +134,16 @@ export function CurriculumManager({ courses, subjects, topics }: CurriculumManag
     try {
       const subjectTopics = getTopicsForSubject(showAddTopic);
       const nextSeq = subjectTopics.length + 1;
-      await createTopicAction(showAddTopic, topicName, nextSeq, targetDate || null, topicNotes || null);
+      const res = await createTopicAction(showAddTopic, topicName, nextSeq, targetDate || null, topicNotes || null);
+      if (!res.success) {
+        setMsg({ text: res.error, type: 'error' });
+        return;
+      }
       setTopicName('');
       setTargetDate('');
       setTopicNotes('');
       setShowAddTopic(null);
+      router.refresh();
       setMsg({ text: 'Topic created successfully!', type: 'success' });
     } catch (err: any) {
       setMsg({ text: err.message || 'Failed to create topic', type: 'error' });
@@ -140,14 +154,19 @@ export function CurriculumManager({ courses, subjects, topics }: CurriculumManag
     e.preventDefault();
     if (!editingTopic || !editingTopic.name.trim()) return;
     try {
-      await updateTopicAction(
+      const res = await updateTopicAction(
         editingTopic.id,
         editingTopic.name,
         editingTopic.seq_no,
         editingTopic.target_date,
         editingTopic.notes
       );
+      if (!res.success) {
+        setMsg({ text: res.error, type: 'error' });
+        return;
+      }
       setEditingTopic(null);
+      router.refresh();
       setMsg({ text: 'Topic updated successfully!', type: 'success' });
     } catch (err: any) {
       setMsg({ text: err.message || 'Failed to update topic', type: 'error' });
@@ -157,7 +176,12 @@ export function CurriculumManager({ courses, subjects, topics }: CurriculumManag
   const handleDeleteTopic = async (id: string, name: string) => {
     if (!confirm(`Delete topic "${name}"?`)) return;
     try {
-      await deleteTopicAction(id);
+      const res = await deleteTopicAction(id);
+      if (!res.success) {
+        setMsg({ text: res.error, type: 'error' });
+        return;
+      }
+      router.refresh();
       setMsg({ text: 'Topic removed.', type: 'success' });
     } catch (err: any) {
       setMsg({ text: err.message || 'Failed to delete topic', type: 'error' });
@@ -176,7 +200,12 @@ export function CurriculumManager({ courses, subjects, topics }: CurriculumManag
 
     const orderedIds = list.map((t) => t.id);
     try {
-      await reorderTopicsAction(subjectId, orderedIds);
+      const res = await reorderTopicsAction(subjectId, orderedIds);
+      if (!res.success) {
+        setMsg({ text: res.error, type: 'error' });
+        return;
+      }
+      router.refresh();
       setMsg({ text: 'Topic order updated.', type: 'success' });
     } catch (err: any) {
       setMsg({ text: err.message || 'Failed to reorder topics', type: 'error' });
@@ -187,7 +216,12 @@ export function CurriculumManager({ courses, subjects, topics }: CurriculumManag
     if (!csvText.trim()) return;
     try {
       const res = await bulkImportTopicsCsvAction(selectedCourseId, csvText);
+      if (!res.success) {
+        setMsg({ text: res.error || 'Bulk import failed', type: 'error' });
+        return;
+      }
       setShowBulkModal(false);
+      router.refresh();
       setMsg({ text: `Successfully imported ${res.count} topics into curriculum!`, type: 'success' });
     } catch (err: any) {
       setMsg({ text: err.message || 'Bulk import failed', type: 'error' });
@@ -196,7 +230,7 @@ export function CurriculumManager({ courses, subjects, topics }: CurriculumManag
 
   const handleCloneSyllabus = async () => {
     if (cloneSourceId === selectedCourseId) {
-      alert('Source and target course must be different.');
+      setMsg({ text: 'Source and target course must be different.', type: 'error' });
       return;
     }
     if (!confirm('This will copy all subjects and topics from the selected course into this course. Continue?')) {
@@ -204,7 +238,12 @@ export function CurriculumManager({ courses, subjects, topics }: CurriculumManag
     }
     try {
       const res = await copySyllabusAction(cloneSourceId, selectedCourseId);
+      if (!res.success) {
+        setMsg({ text: res.error || 'Syllabus clone failed', type: 'error' });
+        return;
+      }
       setShowCloneModal(false);
+      router.refresh();
       setMsg({
         text: `Cloned ${res.copiedSubjects} subjects and ${res.copiedTopics} topics successfully!`,
         type: 'success',

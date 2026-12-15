@@ -50,16 +50,19 @@ export async function analyzeMisuseFlags(params: {
   try {
     const pb = await getPbClient();
 
-    // 1. Sequence Jump Check (BUG-014: Include auto-approved entries, CLEARED entries, and completed teaching records)
+    // 1. Sequence Jump Check (BUG-014: Include auto-logged entries, CLEARED entries, and completed teaching records)
     const coveredEntriesPromise = pb.collection('entries').getFullList({
-      filter: `subject = "${subjectId}" && (status = "covered" || status = "revision") && (review_status = "approved" || review_status = "auto" || review_status = "CLEARED")`,
+      filter: pb.filter(
+        'subject = {:subjectId} && (status = "covered" || status = "revision") && (review_status = "approved" || review_status = "auto" || review_status = "CLEARED")',
+        { subjectId }
+      ),
       fields: 'topic',
     });
 
     const teachingRecordsPromise = pb
       .collection('teaching_records')
       .getFullList({
-        filter: `subject = "${subjectId}" && status = "completed" && is_voided = false`,
+        filter: pb.filter('subject = {:subjectId} && status = "completed" && is_voided = false', { subjectId }),
         fields: 'topic',
       })
       .catch((err) => {
@@ -69,7 +72,7 @@ export async function analyzeMisuseFlags(params: {
 
     const [currentTopic, allSubjectTopics, coveredEntries, teachingRecords] = await Promise.all([
       pb.collection('topics').getOne(topicId),
-      pb.collection('topics').getFullList({ filter: `subject = "${subjectId}"`, sort: 'seq_no' }),
+      pb.collection('topics').getFullList({ filter: pb.filter('subject = {:subjectId}', { subjectId }), sort: 'seq_no' }),
       coveredEntriesPromise,
       teachingRecordsPromise,
     ]);
@@ -90,7 +93,11 @@ export async function analyzeMisuseFlags(params: {
     // 2. Rapid Burst Check (Same student or device within past 30 seconds)
     const thirtySecondsAgo = new Date(Date.now() - 30 * 1000).toISOString().replace('T', ' ');
     const burstEntries = await pb.collection('entries').getList(1, 10, {
-      filter: `(student = "${studentId}" || device_id = "${deviceId}") && created >= "${thirtySecondsAgo}"`,
+      filter: pb.filter('(student = {:studentId} || device_id = {:deviceId}) && created >= {:thirtySecondsAgo}', {
+        studentId,
+        deviceId,
+        thirtySecondsAgo,
+      }),
     });
 
     if (burstEntries.totalItems >= 2) {
@@ -100,7 +107,11 @@ export async function analyzeMisuseFlags(params: {
     // 3. Multi-Student Device Reuse (Same device logged for > 2 different students in 24 hours)
     const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().replace('T', ' ');
     const deviceEntries = await pb.collection('entries').getFullList({
-      filter: `device_id = "${deviceId}" && student != "${studentId}" && created >= "${twentyFourHoursAgo}"`,
+      filter: pb.filter('device_id = {:deviceId} && student != {:studentId} && created >= {:twentyFourHoursAgo}', {
+        deviceId,
+        studentId,
+        twentyFourHoursAgo,
+      }),
       fields: 'student',
     });
 

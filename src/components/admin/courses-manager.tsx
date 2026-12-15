@@ -46,7 +46,7 @@ export function CoursesManager({ courses }: CoursesManagerProps) {
     e.preventDefault();
     if (!name.trim() || !code.trim()) return;
     try {
-      await createCourseAction({
+      const res = await createCourseAction({
         name,
         code,
         sort_order: sortOrder,
@@ -55,6 +55,10 @@ export function CoursesManager({ courses }: CoursesManagerProps) {
         code_ttl_minutes: codeTtl,
         require_class_code: requireCode,
       });
+      if (!res.success) {
+        setMsg({ text: res.error, type: 'error' });
+        return;
+      }
       setName('');
       setCode('');
       setShowAddModal(false);
@@ -69,12 +73,16 @@ export function CoursesManager({ courses }: CoursesManagerProps) {
     e.preventDefault();
     if (!editingCourse) return;
     try {
-      await updateCourseAction(editingCourse.id, {
+      const res = await updateCourseAction(editingCourse.id, {
         name: editingCourse.name,
         code: editingCourse.code,
         sort_order: editingCourse.sort_order,
         active: editingCourse.active,
       });
+      if (!res.success) {
+        setMsg({ text: res.error, type: 'error' });
+        return;
+      }
       setEditingCourse(null);
       router.refresh();
       setMsg({ text: 'Course details updated successfully!', type: 'success' });
@@ -85,7 +93,11 @@ export function CoursesManager({ courses }: CoursesManagerProps) {
 
   const handleToggleActive = async (id: string, current: boolean) => {
     try {
-      await toggleCourseActiveAction(id, !current);
+      const res = await toggleCourseActiveAction(id, !current);
+      if (!res.success) {
+        setMsg({ text: res.error, type: 'error' });
+        return;
+      }
       router.refresh();
       setMsg({ text: `Course ${!current ? 'activated' : 'deactivated'}.`, type: 'success' });
     } catch (err: any) {
@@ -97,13 +109,18 @@ export function CoursesManager({ courses }: CoursesManagerProps) {
     e.preventDefault();
     if (!editingSettings) return;
     try {
-      await updateCourseSettingsAction(editingSettings.id, {
+      const res = await updateCourseSettingsAction(editingSettings.id, {
         confirmation_threshold: Number(editingSettings.confirmation_threshold),
         daily_entry_cap: Number(editingSettings.daily_entry_cap),
         code_ttl_minutes: Number(editingSettings.code_ttl_minutes),
         require_class_code: Boolean(editingSettings.require_class_code),
       });
+      if (!res.success) {
+        setMsg({ text: res.error, type: 'error' });
+        return;
+      }
       setEditingSettings(null);
+      router.refresh();
       setMsg({ text: 'Course settings updated!', type: 'success' });
     } catch (err: any) {
       setMsg({ text: err.message || 'Settings update failed', type: 'error' });

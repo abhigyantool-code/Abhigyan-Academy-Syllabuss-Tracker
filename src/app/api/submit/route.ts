@@ -90,7 +90,7 @@ export async function POST(request: NextRequest) {
           success: true,
           referenceId: `REF-${Math.floor(100000 + Math.random() * 900000)}`,
           status: input.status,
-          message: 'Entry logged successfully.',
+          message: 'Daily study log recorded successfully.',
         },
         { status: 200 }
       );
@@ -136,7 +136,9 @@ export async function POST(request: NextRequest) {
       } catch {
         try {
           const cleanRoll = input.studentId.trim().toUpperCase();
-          studentRecord = await pb.collection('students').getFirstListItem(`roll_no = "${cleanRoll}"`);
+          studentRecord = await pb
+            .collection('students')
+            .getFirstListItem(pb.filter('roll_no = {:rollNo}', { rollNo: cleanRoll }));
         } catch {
           return NextResponse.json({ error: 'Student record not found in academy records.' }, { status: 404 });
         }
@@ -153,7 +155,12 @@ export async function POST(request: NextRequest) {
 
     // Verify course enrollment
     try {
-      await pb.collection('enrollments').getFirstListItem(`student = "${resolvedStudentId}" && course = "${input.courseId}"`);
+      await pb.collection('enrollments').getFirstListItem(
+        pb.filter('student = {:studentId} && course = {:courseId}', {
+          studentId: resolvedStudentId,
+          courseId: input.courseId,
+        })
+      );
     } catch {
       return NextResponse.json(
         { error: `Student ${studentRecord.name} (${studentRecord.roll_no}) is not enrolled in the selected course.` },
@@ -175,7 +182,11 @@ export async function POST(request: NextRequest) {
     // 7. Anti-Proxy Device Check (Prevent 1 phone submitting for many students within 24h)
     const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().replace('T', ' ');
     const deviceEntries = await pb.collection('entries').getFullList({
-      filter: `device_id = "${input.deviceId}" && student != "${resolvedStudentId}" && created >= "${twentyFourHoursAgo}"`,
+      filter: pb.filter('device_id = {:deviceId} && student != {:studentId} && created >= {:twentyFourHoursAgo}', {
+        deviceId: input.deviceId,
+        studentId: resolvedStudentId,
+        twentyFourHoursAgo,
+      }),
       fields: 'student',
     });
 
@@ -210,7 +221,9 @@ export async function POST(request: NextRequest) {
 
     let courseSettings: any = null;
     try {
-      courseSettings = await pb.collection('course_settings').getFirstListItem(`course = "${input.courseId}"`);
+      courseSettings = await pb
+        .collection('course_settings')
+        .getFirstListItem(pb.filter('course = {:courseId}', { courseId: input.courseId }));
     } catch {}
 
     const requireCode = Boolean(courseSettings?.require_class_code);
@@ -229,7 +242,15 @@ export async function POST(request: NextRequest) {
       const nowIso = new Date().toISOString().replace('T', ' ');
       try {
         const foundCode = await pb.collection('class_codes').getFirstListItem(
-          `course = "${input.courseId}" && class_date = "${classDate}" && code = "${input.classCode.trim().toUpperCase()}" && valid_from <= "${nowIso}" && valid_until >= "${nowIso}"`
+          pb.filter(
+            'course = {:courseId} && class_date = {:classDate} && code = {:code} && valid_from <= {:nowIso} && valid_until >= {:nowIso}',
+            {
+              courseId: input.courseId,
+              classDate,
+              code: input.classCode.trim().toUpperCase(),
+              nowIso,
+            }
+          )
         );
         classCodeId = foundCode.id;
       } catch {
@@ -246,7 +267,10 @@ export async function POST(request: NextRequest) {
     // 9. Relational Verification: Teacher assigned to Subject
     try {
       await pb.collection('teacher_subjects').getFirstListItem(
-        `teacher = "${input.teacherId}" && subject = "${input.subjectId}"`
+        pb.filter('teacher = {:teacherId} && subject = {:subjectId}', {
+          teacherId: input.teacherId,
+          subjectId: input.subjectId,
+        })
       );
     } catch {
       return NextResponse.json(
@@ -272,7 +296,11 @@ export async function POST(request: NextRequest) {
 
     // 11. Duplicate Protection: student + topic + class_date
     const dupCheck = await pb.collection('entries').getList(1, 1, {
-      filter: `student = "${resolvedStudentId}" && topic = "${input.topicId}" && class_date = "${classDate}"`,
+      filter: pb.filter('student = {:studentId} && topic = {:topicId} && class_date = {:classDate}', {
+        studentId: resolvedStudentId,
+        topicId: input.topicId,
+        classDate,
+      }),
     });
 
     if (dupCheck.totalItems > 0) {
@@ -286,7 +314,10 @@ export async function POST(request: NextRequest) {
 
     // 12. Daily Entry Cap Check
     const capCheck = await pb.collection('entries').getList(1, 1, {
-      filter: `student = "${resolvedStudentId}" && class_date = "${classDate}"`,
+      filter: pb.filter('student = {:studentId} && class_date = {:classDate}', {
+        studentId: resolvedStudentId,
+        classDate,
+      }),
     });
 
     if (capCheck.totalItems >= dailyCap) {
@@ -335,8 +366,8 @@ export async function POST(request: NextRequest) {
       reviewStatus,
       message:
         reviewStatus === 'pending'
-          ? 'Your entry has been submitted and queued for faculty review.'
-          : 'Class topic verified and recorded successfully!',
+          ? 'Daily study log recorded and flagged for administrator anomaly check.'
+          : 'Daily study log recorded successfully.',
     });
   } catch (error: any) {
     console.error('Submission API error:', error);

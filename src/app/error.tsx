@@ -11,10 +11,18 @@ export default function Error({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const isProduction = process.env.NODE_ENV === 'production';
+  const safeMessage = isProduction
+    ? 'An unexpected server or database error occurred. Please retry or contact your administrator.'
+    : error.message;
+
   useEffect(() => {
-    // Log error to console for debugging
-    console.error('[Syllabus Tracker Error]', error);
-  }, [error]);
+    if (!isProduction) {
+      console.error('[Syllabus Tracker Error]', error);
+    } else if (error?.digest) {
+      console.error('[Syllabus Tracker Error]', error.digest);
+    }
+  }, [error, isProduction]);
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center px-4">
@@ -37,9 +45,11 @@ export default function Error({
         </div>
 
         {/* Error Detail */}
-        {error.message && (
+        {(safeMessage || error.digest) && (
           <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-4 text-left">
-            <p className="text-xs font-mono text-rose-300 break-all">{error.message}</p>
+            {safeMessage && (
+              <p className="text-xs font-mono text-rose-300 break-all">{safeMessage}</p>
+            )}
             {error.digest && (
               <p className="text-xs font-mono text-slate-500 mt-1">
                 Error ID: {error.digest}

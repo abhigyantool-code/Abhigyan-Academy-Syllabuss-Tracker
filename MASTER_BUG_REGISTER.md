@@ -1,0 +1,12 @@
+# Master Bug Register — Abhigyan Academy Syllabus Tracker
+
+**Last Updated:** 2026-12-15  
+**Environment:** Isolated Staging (`http://localhost:3005` + `http://127.0.0.1:8090`)
+
+| ID | Severity | Portal / Module | Root Cause | Fix Implemented | Regression Test / Evidence | Status |
+|---|---|---|---|---|---|---|
+| BUG-001 | Critical | Teacher Portal (`Mark Taught`) | `onMarkTaught` in `src/components/teacher/teacher-portal-client.tsx` rejected scheduled slots with empty `topic_id`, and PocketBase `teaching_records.topic` was `required: true`. | Made `topic_id` optional in `onMarkTaught` and `teacherEndorseTopicAction` (`src/app/actions/auth-actions.ts`); set `teaching_records.topic` `required: false` in staging PocketBase. | `npm test` (205/205), Browser E2E (`89e2smc3zc2p011`, `fipp113ebj1upwc` persisted in PB). | **FIXED & VERIFIED** |
+| BUG-002 | High | Student Portal (`Weekly Class Schedule`) | 4 QA timetable slots had `batch: "NDA-STG-001"` (roll number) instead of `"NDA-STG-2026"` (enrollment batch). | Aligned QA timetable slots (`i2d3lovs6fjbkqx`, `luxoodj3v6i3e3m`, `gcm79uei80u6mq8`, `vbg14z9tpy63490`) to `batch: "NDA-STG-2026"`. | Browser E2E on `/student` showed all 4 NDA classes on `2026-12-15`; `stu1` (`General`) isolated. | **FIXED & VERIFIED** |
+| BUG-003 | Medium | Student Submission API (`/api/submit`) | `src/app/api/submit/route.ts` returned `"Class topic verified and recorded successfully!"` for normal student logs. | Updated message to `"Daily log recorded successfully!"`. | `POST /api/submit` returned `200` with `"Daily log recorded successfully!"` (`ABG-ST9OS8BP`). | **FIXED & VERIFIED** |
+| BUG-004 | High | PocketBase Migration (`1797400000_teaching_records_timetable_unique.js`) | Migration `addIndex` expression caused `Invalid CREATE INDEX expression` on PocketBase startup. | Moved broken migration out of `qa-staging/pb_migrations/`; documented safe production schema requirement (`teaching_records.topic` `required: false`). | Staging PocketBase `127.0.0.1:8090` started cleanly and serves all collections. | **FIXED & DOCUMENTED** |
+| BUG-005 | Low | Admin `/dashboard` Browser Session | Navigating to `/dashboard` while logged in as Teacher redirects to `/teacher` (correct RBAC). | Intentional role isolation; document in runbook to test `/dashboard` in an Admin-only browser context. | Observed redirect `http://localhost:3005/dashboard -> /teacher` under `QA_STG_TEA`. | **BY DESIGN (RBAC)** |

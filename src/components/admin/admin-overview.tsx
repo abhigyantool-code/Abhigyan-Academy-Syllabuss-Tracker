@@ -29,9 +29,11 @@ interface AdminOverviewProps {
       | 'students'
       | 'teachers'
       | 'courses'
+      | 'calendar'
       | 'daily_logs'
       | 'teacher_activity'
       | 'reports'
+      | 'salary'
   ) => void;
 }
 
@@ -160,7 +162,7 @@ export function AdminOverview({
             <span>Student Daily Logs & Attendance</span>
           </div>
           <p className="text-xs text-slate-400 mt-1.5">
-            Inspect date-wise student submissions, verify attendance (Present vs. Missing Log), and filter by batch.
+            Inspect date-wise student submissions, review daily logs &amp; attendance (Present vs. Missing Log), and filter by batch.
           </p>
         </button>
 
