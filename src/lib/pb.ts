@@ -59,7 +59,7 @@ function resolveVerifiedPbUrl(): string {
 
   const normalized = normalizePbUrl(rawUrl);
 
-  if (process.env.ALLOW_PRODUCTION_POCKETBASE === 'true') {
+  if (process.env.NODE_ENV === 'production' || process.env.ALLOW_PRODUCTION_POCKETBASE === 'true') {
     try {
       new URL(normalized);
     } catch {
