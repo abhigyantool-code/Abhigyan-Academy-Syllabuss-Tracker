@@ -26,6 +26,9 @@ interface DashboardPageProps {
 export default async function DashboardPage({ searchParams }: DashboardPageProps) {
   // Enforce session access: requires Faculty (scoped to teacher) or Administrator (academy-wide)
   const access = await requireAccess('dashboard');
+  if (access.user?.role === 'faculty') {
+    redirect('/teacher');
+  }
   const scopedTeacherId =
     access.user?.role === 'faculty' ? access.user.teacherId : undefined;
 

@@ -301,7 +301,14 @@ export function SalaryManager({
             <tr>
               <th className="py-2.5 px-3 border-r border-slate-800/80">Employee</th>
               <th className="py-2.5 px-3 border-r border-slate-800/80">Structure & Rate</th>
-              <th className="py-2.5 px-3 text-center border-r border-slate-800/80">Days / Hours</th>
+              {salaryTab === 'teachers' ? (
+                <th className="py-2.5 px-3 text-center border-r border-slate-800/80">Payable Units</th>
+              ) : (
+                <>
+                  <th className="py-2.5 px-3 text-center border-r border-slate-800/80">Days</th>
+                  <th className="py-2.5 px-3 text-center border-r border-slate-800/80">Hours</th>
+                </>
+              )}
               {salaryTab === 'teachers' && (
                 <th className="py-2.5 px-3 text-center border-r border-slate-800/80">Classes</th>
               )}
@@ -341,8 +348,8 @@ export function SalaryManager({
                       </span>
                     )}
                   </td>
-                  <td className="py-2 px-3 text-center font-mono border-r border-slate-800/60">
-                    {r.role === 'teacher' ? (
+                  {r.role === 'teacher' ? (
+                    <td className="py-2 px-3 text-center font-mono border-r border-slate-800/60">
                       <div className="flex flex-col items-center gap-1">
                         <div className="flex items-center gap-1">
                           <input
@@ -418,10 +425,17 @@ export function SalaryManager({
                           Mode: {r.payroll.dataSource === 'manual' ? 'Manual' : 'Auto'}
                         </button>
                       </div>
-                    ) : (
-                      <span>{r.payableDays}d / {r.totalHours}h</span>
-                    )}
-                  </td>
+                    </td>
+                  ) : (
+                    <>
+                      <td className="py-2 px-3 text-center font-mono border-r border-slate-800/60">
+                        {r.payableDays}d
+                      </td>
+                      <td className="py-2 px-3 text-center font-mono border-r border-slate-800/60">
+                        {r.totalHours}h
+                      </td>
+                    </>
+                  )}
                   {salaryTab === 'teachers' && (
                     <td className="py-2 px-3 text-center font-mono text-indigo-300 border-r border-slate-800/60">
                       {r.completedClasses}

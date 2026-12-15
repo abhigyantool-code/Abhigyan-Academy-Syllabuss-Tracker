@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { voidTeachingRecordAction } from '@/app/actions/admin-actions';
 import { Activity, Calendar, Filter, ShieldAlert } from 'lucide-react';
 
@@ -31,6 +32,7 @@ interface TeacherActivityProps {
 }
 
 export function TeacherActivity({ teachingRecords, teachers }: TeacherActivityProps) {
+  const router = useRouter();
   const [selectedTeacherId, setSelectedTeacherId] = useState('ALL');
   const [selectedDate, setSelectedDate] = useState('');
   const [voidingRecord, setVoidingRecord] = useState<TeachingRecordItem | null>(null);
@@ -61,6 +63,7 @@ export function TeacherActivity({ teachingRecords, teachers }: TeacherActivityPr
     setVoidBusy(true);
     try {
       await voidTeachingRecordAction(voidingRecord.id, voidReason.trim());
+      router.refresh();
       setMsg({ text: 'Teaching record voided and logged in Audit Trail.', type: 'success' });
       setVoidingRecord(null);
       setVoidReason('');

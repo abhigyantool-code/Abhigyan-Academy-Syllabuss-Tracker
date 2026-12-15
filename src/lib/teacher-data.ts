@@ -58,6 +58,9 @@ export interface TeacherTeachingRecordItem {
   topic_name: string;
   topic_seq: number;
   course_code: string;
+  course_id: string;
+  subject_id: string;
+  timetable_id: string;
 }
 
 export interface TeacherTopicItem {
@@ -198,25 +201,8 @@ export async function getTeacherDashboardData(
     const thresholdSetting = settingsMap.get(course.id)?.confirmation_threshold || 5;
     const effectiveThreshold = computeEffectiveThreshold(thresholdSetting, enrolled);
 
-    // Group entries by topic
+    // Only completed, non-voided teaching_records (Mark Taught) mark a topic as covered for the teacher
     const topicStats = new Map<string, { covered: Set<string>; partial: Set<string>; approved: boolean }>();
-    for (const ent of entries) {
-      if (!topicStats.has(ent.topic)) {
-        topicStats.set(ent.topic, { covered: new Set(), partial: new Set(), approved: false });
-      }
-      const stat = topicStats.get(ent.topic)!;
-      if (ent.status === 'covered' && (ent.review_status === 'auto' || ent.review_status === 'approved' || ent.review_status === 'CLEARED')) {
-        stat.covered.add(ent.student);
-      }
-      if (ent.status === 'partial' && (ent.review_status === 'auto' || ent.review_status === 'approved' || ent.review_status === 'CLEARED')) {
-        stat.partial.add(ent.student);
-      }
-      if (ent.review_status === 'approved' && ent.status === 'covered') {
-        stat.approved = true;
-      }
-    }
-
-    // Integrate teaching_records (NEW-01: Faculty endorsements fulfill topic coverage without double-counting)
     for (const tr of teachingRecs) {
       if (!topicStats.has(tr.topic)) {
         topicStats.set(tr.topic, { covered: new Set(), partial: new Set(), approved: false });
@@ -230,10 +216,7 @@ export async function getTeacherDashboardData(
     let coveredCount = 0;
     for (const t of subTopics) {
       const stat = topicStats.get(t.id);
-      const isCovered =
-        stat?.approved ||
-        (stat?.covered.size || 0) >= effectiveThreshold;
-      if (isCovered) coveredCount++;
+      if (stat?.approved) coveredCount++;
     }
 
     const total = subTopics.length;
@@ -267,24 +250,8 @@ export async function getTeacherDashboardData(
     const thresholdSetting = settingsMap.get(selectedCourseId)?.confirmation_threshold || 5;
     const effectiveThreshold = computeEffectiveThreshold(thresholdSetting, enrolled);
 
+    // Only completed, non-voided teaching_records (Mark Taught) mark a topic as covered for the teacher
     const topicStats = new Map<string, { covered: Set<string>; partial: Set<string>; approved: boolean }>();
-    for (const ent of entries) {
-      if (!topicStats.has(ent.topic)) {
-        topicStats.set(ent.topic, { covered: new Set(), partial: new Set(), approved: false });
-      }
-      const stat = topicStats.get(ent.topic)!;
-      if (ent.status === 'covered' && (ent.review_status === 'auto' || ent.review_status === 'approved' || ent.review_status === 'CLEARED')) {
-        stat.covered.add(ent.student);
-      }
-      if (ent.status === 'partial' && (ent.review_status === 'auto' || ent.review_status === 'approved' || ent.review_status === 'CLEARED')) {
-        stat.partial.add(ent.student);
-      }
-      if (ent.review_status === 'approved' && ent.status === 'covered') {
-        stat.approved = true;
-      }
-    }
-
-    // Integrate teaching_records (NEW-01: Faculty endorsements directly fulfill coverage)
     for (const tr of teachingRecs) {
       if (!topicStats.has(tr.topic)) {
         topicStats.set(tr.topic, { covered: new Set(), partial: new Set(), approved: false });
@@ -297,8 +264,8 @@ export async function getTeacherDashboardData(
 
     topics = rawTopics.map((t) => {
       const stat = topicStats.get(t.id);
-      const coveredConfirmations = stat?.covered.size || 0;
-      const partialConfirmations = stat?.partial.size || 0;
+      const coveredConfirmations = 0;
+      const partialConfirmations = 0;
       const targetDate = t.target_date ? t.target_date.split(' ')[0] : null;
 
       const rawStatus = determineTopicStatus({
@@ -389,6 +356,9 @@ export async function getTeacherDashboardData(
       topic_name: topic?.name || '',
       topic_seq: topic?.seq_no || 0,
       course_code: course?.code || '',
+      course_id: tr.course || course?.id || '',
+      subject_id: tr.subject || subject?.id || '',
+      timetable_id: tr.timetable_id || '',
     };
   });
 

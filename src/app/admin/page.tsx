@@ -46,10 +46,10 @@ export default async function AdminPage() {
             <Link
               href="/api/export?type=entries&courseId=all"
               className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors border border-slate-700"
-              title="Export PDF Report"
+              title="Download all entries as CSV"
             >
               <Download className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Export PDF</span>
+              <span>Export CSV</span>
             </Link>
 
             <Link

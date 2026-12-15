@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { getTodayIST } from '@/lib/date-utils';
 import { StudentBlockingPinChange } from '@/components/student/student-blocking-pin-change';
+import { StudentWeeklySchedule, type StudentScheduleSlot } from '@/components/student/student-weekly-schedule';
 
 export const dynamic = 'force-dynamic';
 
@@ -373,6 +374,48 @@ export default async function StudentDashboardPage({ searchParams }: StudentPage
     topics: Array<{ id: string; seq_no: number; name: string; loggedByStudent: boolean }>;
   }> = [];
 
+  const studentScheduleSlots: StudentScheduleSlot[] = [];
+  if (enrolledCourseIds.length > 0) {
+    const courseFilter = enrolledCourseIds.map((cId) => `course = "${cId}"`).join(' || ');
+    const [ttList, trTodayList] = await Promise.all([
+      pb.collection('timetables').getFullList({
+        filter: `(${courseFilter}) && is_holiday = false && status != "cancelled"`,
+        expand: 'course,subject,teacher,topic',
+      }).catch(() => [] as any[]),
+      pb.collection('teaching_records').getFullList({
+        filter: `(${courseFilter}) && session_date = "${today}" && is_voided = false && status = "completed"`,
+      }).catch(() => [] as any[]),
+    ]);
+    const completedTimetableIds = new Set(
+      trTodayList.map((r: any) => r.timetable_id).filter(Boolean)
+    );
+    for (const t of ttList) {
+      const slotBatch = String(t.batch || '').trim().toLowerCase();
+      const matchesEnrollment = enrollments.some((e: any) => {
+        if (e.course !== t.course) return false;
+        if (!slotBatch) return true; // blank batch = common class for all batches of that course
+        return String(e.batch || '').trim().toLowerCase() === slotBatch;
+      });
+      if (!matchesEnrollment) continue;
+
+      studentScheduleSlots.push({
+        id: t.id,
+        course_name: (t.expand as any)?.course?.name || '',
+        course_code: (t.expand as any)?.course?.code || '',
+        batch: t.batch || '',
+        subject_name: (t.expand as any)?.subject?.name || '',
+        teacher_name: (t.expand as any)?.teacher?.name || '',
+        topic_name: (t.expand as any)?.topic?.name || '',
+        day_of_week: Number(t.day_of_week || 1),
+        specific_date: t.specific_date || '',
+        start_time: t.start_time || '',
+        end_time: t.end_time || '',
+        status: t.status || 'scheduled',
+        is_completed: completedTimetableIds.has(t.id),
+      });
+    }
+  }
+
   if (enrolledCourseIds.length > 0) {
     const courseFilter = enrolledCourseIds.map((cId) => `course = "${cId}"`).join(' || ');
     const subjectsList = await pb
@@ -530,6 +573,9 @@ export default async function StudentDashboardPage({ searchParams }: StudentPage
           </div>
         )}
 
+        {/* Weekly Class Schedule (Mon-Sat from Admin Timetable) */}
+        <StudentWeeklySchedule today={today} slots={studentScheduleSlots} />
+
         {/* Classes Conducted Today (from real teaching_records for enrolled courses) */}
         <section className="bg-zinc-900/70 border border-zinc-800/80 rounded-2xl p-5 space-y-3">
           <div className="flex items-center justify-between">
@@ -641,34 +687,12 @@ export default async function StudentDashboardPage({ searchParams }: StudentPage
           <div className="bg-zinc-900/60 border border-zinc-800/80 rounded-2xl p-4 sm:p-5 shadow-lg space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-[11px] uppercase tracking-wider text-emerald-400 font-semibold font-mono">
-                Approved
+                Daily Logs
               </span>
               <CheckCircle2 className="w-4 h-4 text-emerald-400" />
             </div>
-            <div className="text-2xl sm:text-3xl font-black text-emerald-400">{approvedEntries}</div>
-            <p className="text-[10px] text-zinc-500">Confirmed & endorsed</p>
-          </div>
-
-          <div className="bg-zinc-900/60 border border-zinc-800/80 rounded-2xl p-4 sm:p-5 shadow-lg space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] uppercase tracking-wider text-amber-400 font-semibold font-mono">
-                Under Review
-              </span>
-              <Clock className="w-4 h-4 text-amber-400" />
-            </div>
-            <div className="text-2xl sm:text-3xl font-black text-amber-400">{pendingReview}</div>
-            <p className="text-[10px] text-zinc-500">Awaiting faculty check</p>
-          </div>
-
-          <div className="bg-zinc-900/60 border border-zinc-800/80 rounded-2xl p-4 sm:p-5 shadow-lg space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] uppercase tracking-wider text-rose-400 font-semibold font-mono">
-                Review Flags
-              </span>
-              <AlertTriangle className="w-4 h-4 text-rose-400" />
-            </div>
-            <div className="text-2xl sm:text-3xl font-black text-rose-400">{revisionCount}</div>
-            <p className="text-[10px] text-zinc-500">Needs attention / remarks</p>
+            <div className="text-2xl sm:text-3xl font-black text-emerald-400">{totalLogged}</div>
+            <p className="text-[10px] text-zinc-500">Submitted &amp; recorded</p>
           </div>
         </div>
 
@@ -730,7 +754,6 @@ export default async function StudentDashboardPage({ searchParams }: StudentPage
                     <th className="py-3 px-4 font-bold">Course & Subject</th>
                     <th className="py-3 px-4 font-bold">Topic Covered</th>
                     <th className="py-3 px-4 font-bold text-center">Status</th>
-                    <th className="py-3 px-4 font-bold text-center">Verification</th>
                     <th className="py-3 px-4 font-bold">Feedback / Remarks</th>
                   </tr>
                 </thead>
@@ -775,27 +798,6 @@ export default async function StudentDashboardPage({ searchParams }: StudentPage
                             }`}
                           >
                             {entry.status}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                          <span
-                            className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
-                              isApproved
-                                ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                                : entry.review_status === 'pending'
-                                ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
-                                : 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
-                            }`}
-                          >
-                            {entry.review_status === 'auto'
-                              ? 'Auto-Approved'
-                              : entry.review_status === 'approved'
-                              ? 'Faculty Approved'
-                              : entry.review_status === 'CLEARED'
-                              ? 'Cleared & Approved'
-                              : entry.review_status === 'pending'
-                              ? 'Pending Review'
-                              : entry.review_status}
                           </span>
                         </td>
                         <td className="py-3.5 px-4 max-w-xs">

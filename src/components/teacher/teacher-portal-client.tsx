@@ -4,11 +4,11 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { TeacherDashboardData } from '@/lib/teacher-data';
+import { StudentWeeklySchedule, type StudentScheduleSlot } from '@/components/student/student-weekly-schedule';
 import {
   logoutAction,
   teacherEndorseTopicAction,
   updateTeacherPinAction,
-  verifyStudentSubmissionAction,
 } from '@/app/actions/auth-actions';
 import { voidTeachingRecordAction } from '@/app/actions/admin-actions';
 import {
@@ -34,13 +34,14 @@ interface TeacherPortalClientProps {
   data: TeacherDashboardData;
   teacherName: string;
   mustChangePin?: boolean;
+  scheduleSlots?: StudentScheduleSlot[];
 }
 
-export function TeacherPortalClient({ data, teacherName, mustChangePin = false }: TeacherPortalClientProps) {
+export function TeacherPortalClient({ data, teacherName, mustChangePin = false, scheduleSlots = [] }: TeacherPortalClientProps) {
   const router = useRouter();
   const { teacher, subjects, selectedSubjectId, topics, recentStudentLogs, teachingRecords = [], today } = data;
 
-  const [activeTab, setActiveTab] = useState<'topics' | 'records' | 'logs' | 'settings'>('topics');
+  const [activeTab, setActiveTab] = useState<'topics' | 'records' | 'logs'>('topics');
   const [searchQuery, setSearchQuery] = useState('');
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -169,24 +170,6 @@ export function TeacherPortalClient({ data, teacherName, mustChangePin = false }
               <span className="text-xs font-bold text-zinc-200">{teacherName}</span>
             </div>
 
-            <a
-              href={`/api/export?type=topics&courseId=${currentSubject?.course_id || 'all'}`}
-              title="Export Syllabus Topics CSV"
-              className="p-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 hover:text-white transition-colors text-xs flex items-center gap-1.5"
-            >
-              <Download className="w-3.5 h-3.5 text-emerald-400" />
-              <span className="hidden md:inline">Export CSV</span>
-            </a>
-
-            <Link
-              href="/dashboard"
-              title="View Executive Performance Dashboard"
-              className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-sky-600/20 transition-all active:scale-98"
-            >
-              <LayoutDashboard className="w-3.5 h-3.5 text-white" />
-              <span>Executive Dashboard</span>
-            </Link>
-
             <form action={logoutAction}>
               <button
                 type="submit"
@@ -219,19 +202,12 @@ export function TeacherPortalClient({ data, teacherName, mustChangePin = false }
               Your session is strictly isolated to your assigned subjects and curriculum topics.
             </p>
             <div className="pt-2">
-              <Link
-                href="/dashboard"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-400 hover:text-sky-300 transition-colors"
-              >
-                <LayoutDashboard className="w-3.5 h-3.5" />
-                <span>View My Executive Dashboard — Personal Syllabus Pacing &amp; Coverage &rarr;</span>
-              </Link>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <div className="bg-zinc-950/80 border border-zinc-800 rounded-xl px-3.5 py-2 text-center">
-              <span className="text-[10px] uppercase font-mono text-zinc-500 block">Assigned Batches</span>
+              <span className="text-[10px] uppercase font-mono text-zinc-500 block">Assigned Subjects</span>
               <span className="text-lg font-black text-indigo-400">{subjects.length}</span>
             </div>
             {currentSubject?.enrolled_students !== undefined && (
@@ -252,6 +228,31 @@ export function TeacherPortalClient({ data, teacherName, mustChangePin = false }
             </div>
           </div>
         </div>
+
+        {/* Weekly Class Schedule (Mon-Sat from Admin Timetable) */}
+        <StudentWeeklySchedule
+          today={today}
+          slots={scheduleSlots}
+          onMarkTaught={async (slot) => {
+            if (!slot.subject_id || !slot.course_id) {
+              setErrorMsg('This scheduled slot is missing a subject or course.');
+              return;
+            }
+            try {
+              await teacherEndorseTopicAction(
+                slot.topic_id || '',
+                slot.subject_id,
+                slot.course_id,
+                `Scheduled class (${slot.start_time} - ${slot.end_time})`,
+                slot.id
+              );
+              setSuccessMsg(`Marked "${slot.subject_name}" (${slot.start_time}) as Taught.`);
+              router.refresh();
+            } catch (err: any) {
+              setErrorMsg(err?.message || 'Failed to mark class as taught.');
+            }
+          }}
+        />
 
         {/* Global Alert Messages */}
         {successMsg && (
@@ -471,7 +472,7 @@ export function TeacherPortalClient({ data, teacherName, mustChangePin = false }
                               <div className="inline-flex items-center gap-2">
                                 <span className="text-[11px] font-semibold text-emerald-400/80 inline-flex items-center gap-1">
                                   <CheckCircle2 className="w-3.5 h-3.5" />
-                                  Verified
+                                  Taught
                                 </span>
                                 {activeTeachingRec && (
                                   <button
@@ -634,26 +635,9 @@ export function TeacherPortalClient({ data, teacherName, mustChangePin = false }
                           </span>
                         </td>
                         <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                          {log.review_status === 'approved' || log.review_status === 'CLEARED' ? (
-                            <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                              Verified
-                            </span>
-                          ) : (
-                            <button
-                              onClick={async () => {
-                                try {
-                                  await verifyStudentSubmissionAction(log.id);
-                                  setSuccessMsg(`Verified submission by ${log.student_name}.`);
-                                  router.refresh();
-                                } catch (err: any) {
-                                  setErrorMsg(err?.message || 'Verification failed.');
-                                }
-                              }}
-                              className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold transition-colors"
-                            >
-                              Verify
-                            </button>
-                          )}
+                          <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-zinc-800 text-zinc-300 border border-zinc-700">
+                            Logged
+                          </span>
                         </td>
                       </tr>
                     ))

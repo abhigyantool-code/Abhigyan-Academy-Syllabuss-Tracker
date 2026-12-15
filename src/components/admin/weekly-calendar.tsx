@@ -230,7 +230,15 @@ export function WeeklyCalendar({ timetables, courses, teachers, subjects }: Week
                     <div className="inline-flex items-center gap-1.5">
                       {!t.is_holiday && t.status !== 'cancelled' && (
                         <button
-                          onClick={() => updateTimetableStatusAction(t.id, 'cancelled')}
+                          onClick={async () => {
+                            try {
+                              await updateTimetableStatusAction(t.id, 'cancelled');
+                              router.refresh();
+                              setMsg({ text: 'Class cancelled.', type: 'success' });
+                            } catch (e: any) {
+                              setMsg({ text: e?.message || 'Failed to cancel class.', type: 'error' });
+                            }
+                          }}
                           title="Cancel Class"
                           className="p-1 rounded hover:bg-rose-500/20 text-rose-400"
                         >
@@ -239,7 +247,15 @@ export function WeeklyCalendar({ timetables, courses, teachers, subjects }: Week
                       )}
                       {!t.is_holiday && t.status !== 'rescheduled' && (
                         <button
-                          onClick={() => updateTimetableStatusAction(t.id, 'rescheduled')}
+                          onClick={async () => {
+                            try {
+                              await updateTimetableStatusAction(t.id, 'rescheduled');
+                              router.refresh();
+                              setMsg({ text: 'Class marked rescheduled.', type: 'success' });
+                            } catch (e: any) {
+                              setMsg({ text: e?.message || 'Failed to reschedule class.', type: 'error' });
+                            }
+                          }}
                           title="Mark Rescheduled"
                           className="p-1 rounded hover:bg-sky-500/20 text-sky-400"
                         >
@@ -247,7 +263,15 @@ export function WeeklyCalendar({ timetables, courses, teachers, subjects }: Week
                         </button>
                       )}
                       <button
-                        onClick={() => deleteTimetableEntryAction(t.id)}
+                        onClick={async () => {
+                          try {
+                            await deleteTimetableEntryAction(t.id);
+                            router.refresh();
+                            setMsg({ text: 'Schedule deleted.', type: 'success' });
+                          } catch (e: any) {
+                            setMsg({ text: e?.message || 'Failed to delete schedule.', type: 'error' });
+                          }
+                        }}
                         title="Delete"
                         className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-rose-400"
                       >
@@ -364,13 +388,22 @@ export function WeeklyCalendar({ timetables, courses, teachers, subjects }: Week
                 </div>
               </>
             )}
-            <input
-              type="text"
-              placeholder="Batch / Notes (optional)"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-white"
-            />
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="text"
+                placeholder="Batch (optional, e.g. NDA-Morning)"
+                value={batch}
+                onChange={(e) => setBatch(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-white"
+              />
+              <input
+                type="text"
+                placeholder="Notes (optional)"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-white"
+              />
+            </div>
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"

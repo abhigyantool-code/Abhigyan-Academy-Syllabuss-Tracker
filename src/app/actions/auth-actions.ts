@@ -302,7 +302,7 @@ export async function logoutAction(roleOrFormData?: unknown) {
   redirect('/login');
 }
 
-export async function teacherEndorseTopicAction(topicId: string, subjectId: string, courseId: string, remarks?: string) {
+export async function teacherEndorseTopicAction(topicId: string, subjectId: string, courseId: string, remarks?: string, timetableId?: string) {
   const session = await getFacultySession();
   if (!session || session.role !== 'faculty' || !session.teacherId) {
     throw new Error('Unauthorized. Please log in as faculty.');
@@ -319,23 +319,30 @@ export async function teacherEndorseTopicAction(topicId: string, subjectId: stri
     throw new Error('You are not assigned to teach this subject.');
   }
 
-  // 2. Find pending student submissions for this topic and approve them
-  const existingEntries = await pb.collection('entries').getFullList({
-    filter: `topic="${topicId}" && teacher="${teacherId}"`,
-  });
-
-  if (existingEntries.length > 0) {
-    for (const ent of existingEntries) {
-      await pb.collection('entries').update(ent.id, {
-        review_status: 'approved',
-        status: 'covered',
-      });
+  // 2. If timetableId is provided, verify teacher ownership, non-holiday/non-cancelled, and non-future date
+  let sessionDate = today;
+  if (timetableId) {
+    const slot = await pb.collection('timetables').getOne(timetableId).catch(() => null);
+    if (!slot || slot.teacher !== teacherId) {
+      throw new Error('Forbidden: You are not assigned to this scheduled class.');
+    }
+    if (slot.is_holiday || slot.status === 'cancelled') {
+      throw new Error('Cannot mark a holiday or cancelled class as taught.');
+    }
+    if (slot.specific_date) {
+      sessionDate = String(slot.specific_date).slice(0, 10);
+      if (sessionDate > today) {
+        throw new Error('Cannot mark a future scheduled class as taught.');
+      }
     }
   }
 
-  // 3. Persist faculty teaching record to teaching_records (BUG-009 & BUG-012)
+  // 3. Persist faculty teaching record to teaching_records (deduplicate by timetable_id when present, else topic)
+  const dedupFilter = timetableId
+    ? `timetable_id="${timetableId}" && teacher="${teacherId}" && is_voided = false`
+    : `topic="${topicId}" && teacher="${teacherId}" && timetable_id="" && is_voided = false`;
   const existingTRs = await pb.collection('teaching_records').getFullList({
-    filter: `topic="${topicId}" && teacher="${teacherId}" && is_voided = false`,
+    filter: dedupFilter,
   });
 
   if (existingTRs.length === 0) {
@@ -347,7 +354,7 @@ export async function teacherEndorseTopicAction(topicId: string, subjectId: stri
       course: courseId,
       subject: subjectId,
       topic: topicId,
-      session_date: today,
+      session_date: sessionDate,
       session_type: 'lecture',
       status: 'completed',
       duration_minutes: 60,
@@ -355,6 +362,7 @@ export async function teacherEndorseTopicAction(topicId: string, subjectId: stri
       is_voided: false,
       version: 1,
       source: 'teacher_portal',
+      timetable_id: timetableId || '',
     });
 
     if (!createdRecord || !createdRecord.id) {
@@ -371,6 +379,8 @@ export async function teacherEndorseTopicAction(topicId: string, subjectId: stri
   });
 
   revalidatePath('/teacher');
+  revalidatePath('/student');
+  revalidatePath('/admin');
   revalidatePath('/dashboard');
   return { success: true };
 }

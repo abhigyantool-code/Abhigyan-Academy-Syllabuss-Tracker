@@ -14,8 +14,16 @@ export const dynamic = 'force-dynamic';
 
 export default async function StudentLoginPage() {
   const session = await getStudentSession();
-  if (session && session.role === 'student') {
-    redirect('/student');
+  if (session && session.role === 'student' && session.studentId) {
+    try {
+      const pb = await getPbClient();
+      const stu = await pb.collection('students').getOne(session.studentId);
+      if (stu && stu.active === true) {
+        redirect('/student');
+      }
+    } catch {
+      // Stale or non-existent student session — render login form
+    }
   }
 
   // Safe student roster fetch: strictly limits fields to id, name, roll_no

@@ -16,7 +16,7 @@ function escapeCsv(val: any): string {
 
 export async function GET(request: NextRequest) {
   // Guard access
-  await requireAccess('dashboard');
+  await requireAccess('admin');
 
   const { searchParams } = new URL(request.url);
   const type = searchParams.get('type') || 'entries';

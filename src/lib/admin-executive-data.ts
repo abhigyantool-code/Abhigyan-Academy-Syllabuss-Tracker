@@ -190,14 +190,16 @@ export async function getAdminExecutiveDashboardData(courseFilter?: string): Pro
       });
 
   const todayRecords = genuineTeachingRecords.filter((tr: any) => tr.session_date === today && tr.status === 'completed');
-  const completedSlotKeys = new Set(todayRecords.map((tr: any) => `${tr.teacher}:${tr.course}:${tr.subject}`));
+  const completedTimetableIds = new Set(todayRecords.map((tr: any) => tr.timetable_id).filter(Boolean));
+  const isSlotCompleted = (slot: any) => completedTimetableIds.has(slot.id);
+
   let completedToday = 0;
   let scheduledHoursToday = 0;
   let completedHoursToday = 0;
   for (const slot of todaySlots) {
     const hrs = parseDurationMinutes(slot.start_time, slot.end_time, 60) / 60;
     scheduledHoursToday += hrs;
-    if (completedSlotKeys.has(`${slot.teacher}:${slot.course}:${slot.subject}`)) {
+    if (isSlotCompleted(slot)) {
       completedToday++;
       completedHoursToday += hrs;
     }
@@ -216,9 +218,7 @@ export async function getAdminExecutiveDashboardData(courseFilter?: string): Pro
     const teaRecords = genuineTeachingRecords.filter((tr: any) => tr.teacher === tea.id && tr.status === 'completed');
     const teaMinutes = teaRecords.reduce((acc: number, r: any) => acc + (Number(r.duration_minutes) || 60), 0);
     const teaSlotsToday = todaySlots.filter((s: any) => s.teacher === tea.id);
-    const teaCompletedToday = teaSlotsToday.filter((s: any) =>
-      completedSlotKeys.has(`${s.teacher}:${s.course}:${s.subject}`)
-    ).length;
+    const teaCompletedToday = teaSlotsToday.filter((s: any) => isSlotCompleted(s)).length;
 
     return {
       teacherId: tea.id,

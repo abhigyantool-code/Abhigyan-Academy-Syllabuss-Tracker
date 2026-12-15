@@ -318,14 +318,16 @@ export async function getDashboardData(courseId?: string, teacherId?: string) {
       });
     }
     const stat = topicStatsMap.get(ent.topic)!;
-    if (ent.status === 'covered' && (ent.review_status === 'auto' || ent.review_status === 'approved' || ent.review_status === 'CLEARED')) {
-      stat.covered.add(ent.student);
-    }
-    if (ent.status === 'partial' && (ent.review_status === 'auto' || ent.review_status === 'approved' || ent.review_status === 'CLEARED')) {
-      stat.partial.add(ent.student);
-    }
-    if (ent.review_status === 'approved' && ent.status === 'covered') {
-      stat.approved = true;
+    if (!teacherId) {
+      if (ent.status === 'covered' && (ent.review_status === 'auto' || ent.review_status === 'approved' || ent.review_status === 'CLEARED')) {
+        stat.covered.add(ent.student);
+      }
+      if (ent.status === 'partial' && (ent.review_status === 'auto' || ent.review_status === 'approved' || ent.review_status === 'CLEARED')) {
+        stat.partial.add(ent.student);
+      }
+      if (ent.review_status === 'approved' && ent.status === 'covered') {
+        stat.approved = true;
+      }
     }
 
     if (ent.class_date) {

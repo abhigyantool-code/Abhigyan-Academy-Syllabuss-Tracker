@@ -156,7 +156,7 @@ export function StudentDailyLogs({ today, entries, students, courses, timetables
     return { presentStudentIds: presentSet, absentStudents: absent };
   }, [filteredLogs, relevantRoster, attendanceNotApplicable]);
 
-  const presentCount = relevantRoster.filter((s) => presentStudentIds.has(s.id)).length;
+  const presentCount = presentStudentIds.size;
 
   return (
     <div className="space-y-6">
