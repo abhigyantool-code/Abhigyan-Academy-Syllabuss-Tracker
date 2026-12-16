@@ -450,25 +450,6 @@ export function WeeklyCalendar({
                     ))}
                   </select>
                 </div>
-                <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">
-                    Topic (Optional — leave blank for General Session)
-                  </label>
-                  <select
-                    value={topicId}
-                    onChange={(e) => setTopicId(e.target.value)}
-                    disabled={!subjectId}
-                    aria-label="Topic (Optional)"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-white disabled:opacity-50"
-                  >
-                    <option value="">General Session (No Topic)</option>
-                    {subjectTopics.map((top) => (
-                      <option key={top.id} value={top.id}>
-                        #{top.seq_no} — {top.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
                 <div className="grid grid-cols-2 gap-2">
                   <input
                     type="time"

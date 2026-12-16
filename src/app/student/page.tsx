@@ -626,6 +626,9 @@ export default async function StudentDashboardPage({ searchParams }: StudentPage
 
       studentScheduleSlots.push({
         id: t.id,
+        course_id: t.course || '',
+        teacher_id: t.teacher || '',
+        subject_id: t.subject || '',
         course_name: (t.expand as any)?.course?.name || '',
         course_code: (t.expand as any)?.course?.code || '',
         batch: t.batch || '',

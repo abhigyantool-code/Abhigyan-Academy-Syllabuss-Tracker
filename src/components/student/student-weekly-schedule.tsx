@@ -7,6 +7,7 @@ import { Calendar, Clock, CheckCircle2, Loader2, BookOpen } from 'lucide-react';
 export interface StudentScheduleSlot {
   id: string;
   course_id?: string;
+  teacher_id?: string;
   subject_id?: string;
   topic_id?: string;
   course_name: string;
@@ -189,13 +190,18 @@ export function StudentWeeklySchedule({ today, slots, onMarkTaught, showLogActio
                         Scheduled
                       </span>
                     )}
-                    {showLogAction && (
+                    {showLogAction && slotDate === today && (
                       <Link
-                        href={`/submit?courseId=${encodeURIComponent(slot.course_id || '')}&subjectId=${encodeURIComponent(slot.subject_id || '')}${slot.topic_id ? `&topicId=${encodeURIComponent(slot.topic_id)}` : ''}`}
+                        href={`/submit?courseId=${encodeURIComponent(slot.course_id || '')}&teacherId=${encodeURIComponent(slot.teacher_id || '')}&subjectId=${encodeURIComponent(slot.subject_id || '')}`}
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
                       >
                         <BookOpen className="w-3 h-3" /> Log Class
                       </Link>
+                    )}
+                    {showLogAction && isFutureSlot && (
+                      <span className="inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-zinc-800 text-zinc-400 border border-zinc-700">
+                        Upcoming
+                      </span>
                     )}
                   </div>
                 </div>
