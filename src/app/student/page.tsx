@@ -823,7 +823,7 @@ export default async function StudentDashboardPage({ searchParams }: StudentPage
         )}
 
         {/* Weekly Class Schedule (Mon-Sat from Admin Timetable) */}
-        <StudentWeeklySchedule today={today} slots={studentScheduleSlots} />
+        <StudentWeeklySchedule today={today} slots={studentScheduleSlots} showLogAction={!isAdmin} />
 
         {/* Classes Conducted Today (from batch-isolated teaching_records for enrolled courses) */}
         <section className="bg-zinc-900/70 border border-zinc-800/80 rounded-2xl p-4 sm:p-5 space-y-3">

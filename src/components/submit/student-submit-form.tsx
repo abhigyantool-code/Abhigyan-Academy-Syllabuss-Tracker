@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import {
   SubmitCourseData,
   SubmitTeacher,
@@ -60,10 +61,19 @@ export function StudentSubmitForm({
     activeStudentSession
   );
 
-  const [selectedCourseId, setSelectedCourseId] = useState<string>(initialSelection.courseId);
-  const [selectedTeacherId, setSelectedTeacherId] = useState<string>('');
-  const [selectedSubjectId, setSelectedSubjectId] = useState<string>('');
-  const [selectedTopicId, setSelectedTopicId] = useState<string>('');
+  const searchParams = useSearchParams();
+  const [selectedCourseId, setSelectedCourseId] = useState<string>(
+    () => searchParams.get('courseId') || initialSelection.courseId
+  );
+  const [selectedTeacherId, setSelectedTeacherId] = useState<string>(
+    () => searchParams.get('teacherId') || ''
+  );
+  const [selectedSubjectId, setSelectedSubjectId] = useState<string>(
+    () => searchParams.get('subjectId') || ''
+  );
+  const [selectedTopicId, setSelectedTopicId] = useState<string>(
+    () => searchParams.get('topicId') || ''
+  );
   const [classCode, setClassCode] = useState<string>('');
   const [status, setStatus] = useState<'covered' | 'partial' | 'revision'>('covered');
   const [remarks, setRemarks] = useState<string>('');

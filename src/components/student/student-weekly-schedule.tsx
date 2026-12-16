@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useMemo, useRef, useState } from 'react';
-import { Calendar, Clock, CheckCircle2, Loader2 } from 'lucide-react';
+import Link from 'next/link';
+import { Calendar, Clock, CheckCircle2, Loader2, BookOpen } from 'lucide-react';
 
 export interface StudentScheduleSlot {
   id: string;
@@ -26,6 +27,7 @@ interface StudentWeeklyScheduleProps {
   today: string;
   slots: StudentScheduleSlot[];
   onMarkTaught?: (slot: StudentScheduleSlot) => Promise<void>;
+  showLogAction?: boolean;
 }
 
 const WEEK_DAYS = [
@@ -37,7 +39,7 @@ const WEEK_DAYS = [
   { dow: 6, label: 'Sat' },
 ];
 
-export function StudentWeeklySchedule({ today, slots, onMarkTaught }: StudentWeeklyScheduleProps) {
+export function StudentWeeklySchedule({ today, slots, onMarkTaught, showLogAction = false }: StudentWeeklyScheduleProps) {
   const [busySlotIds, setBusySlotIds] = useState<Record<string, boolean>>({});
   const inFlightRef = useRef<Set<string>>(new Set());
 
@@ -186,6 +188,14 @@ export function StudentWeeklySchedule({ today, slots, onMarkTaught }: StudentWee
                       <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
                         Scheduled
                       </span>
+                    )}
+                    {showLogAction && (
+                      <Link
+                        href={`/submit?courseId=${encodeURIComponent(slot.course_id || '')}&subjectId=${encodeURIComponent(slot.subject_id || '')}${slot.topic_id ? `&topicId=${encodeURIComponent(slot.topic_id)}` : ''}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
+                      >
+                        <BookOpen className="w-3 h-3" /> Log Class
+                      </Link>
                     )}
                   </div>
                 </div>
