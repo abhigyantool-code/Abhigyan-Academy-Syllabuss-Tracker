@@ -641,6 +641,12 @@ export default async function StudentDashboardPage({ searchParams }: StudentPage
         end_time: t.end_time || '',
         status: t.status || 'scheduled',
         is_completed: completedTimetableIds.has(t.id),
+        is_logged: entriesRes.items.some(
+          (e: any) =>
+            String(e.class_date || '').slice(0, 10) === (effectiveDate || today) &&
+            e.subject === t.subject &&
+            e.course === t.course
+        ),
       });
     }
 

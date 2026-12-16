@@ -438,11 +438,21 @@ export async function getTeacherDashboardData(
       .filter((tr) => !tr.is_voided && tr.status === 'completed' && Boolean(tr.timetable_id))
       .map((tr) => tr.timetable_id)
   );
+  const completedSubjectDateKeys = new Set(
+    teachingRecords
+      .filter((tr) => !tr.is_voided && tr.status === 'completed')
+      .map((tr) => `${tr.course_id}|${tr.subject_id}|${tr.session_date}`)
+  );
 
   const todayDow = new Date(`${today}T12:00:00+05:30`).getUTCDay(); // 0=Sun..6=Sat
 
-  const scheduleSlots: StudentScheduleSlot[] = timetablesRes.map((t: any) => ({
-    id: t.id,
+  const scheduleSlots: StudentScheduleSlot[] = timetablesRes.map((t: any) => {
+    const slotDate = t.specific_date ? String(t.specific_date).slice(0, 10) : '';
+    const isCompleted =
+      completedTimetableIds.has(t.id) ||
+      (Boolean(slotDate) && completedSubjectDateKeys.has(`${t.course}|${t.subject}|${slotDate}`));
+    return {
+      id: t.id,
     course_id: t.course,
     subject_id: t.subject,
     topic_id: t.topic || '',
@@ -457,8 +467,9 @@ export async function getTeacherDashboardData(
     start_time: t.start_time || '',
     end_time: t.end_time || '',
     status: t.status || 'scheduled',
-    is_completed: completedTimetableIds.has(t.id),
-  }));
+    is_completed: isCompleted,
+    };
+  });
 
   const isSlotPast = (slotDate: string, endTime: string) => {
     if (!slotDate) return false;

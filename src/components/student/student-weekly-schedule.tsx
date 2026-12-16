@@ -22,6 +22,7 @@ export interface StudentScheduleSlot {
   end_time: string;
   status: string;
   is_completed: boolean;
+  is_logged?: boolean;
 }
 
 interface StudentWeeklyScheduleProps {
@@ -191,12 +192,22 @@ export function StudentWeeklySchedule({ today, slots, onMarkTaught, showLogActio
                       </span>
                     )}
                     {showLogAction && slotDate === today && (
-                      <Link
-                        href={`/submit?courseId=${encodeURIComponent(slot.course_id || '')}&teacherId=${encodeURIComponent(slot.teacher_id || '')}&subjectId=${encodeURIComponent(slot.subject_id || '')}`}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
-                      >
-                        <BookOpen className="w-3 h-3" /> Log Class
-                      </Link>
+                      slot.is_logged ? (
+                        <button
+                          type="button"
+                          disabled
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-zinc-800 text-zinc-400 border border-zinc-700 cursor-not-allowed opacity-75"
+                        >
+                          <CheckCircle2 className="w-3 h-3" /> Submitted
+                        </button>
+                      ) : (
+                        <Link
+                          href={`/submit?courseId=${encodeURIComponent(slot.course_id || '')}&teacherId=${encodeURIComponent(slot.teacher_id || '')}&subjectId=${encodeURIComponent(slot.subject_id || '')}`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
+                        >
+                          <BookOpen className="w-3 h-3" /> Log Class
+                        </Link>
+                      )
                     )}
                     {showLogAction && isFutureSlot && (
                       <span className="inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-zinc-800 text-zinc-400 border border-zinc-700">

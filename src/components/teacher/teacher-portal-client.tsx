@@ -290,31 +290,6 @@ export function TeacherPortalClient({ data, teacherName, scheduleSlots = [] }: T
         <StudentWeeklySchedule
           today={today}
           slots={scheduleSlots}
-          onMarkTaught={async (slot) => {
-            if (!slot.subject_id || !slot.course_id) {
-              setErrorMsg('This scheduled slot is missing a subject or course.');
-              return;
-            }
-            setErrorMsg(null);
-            setSuccessMsg(null);
-            try {
-              const res = await teacherEndorseTopicAction(
-                slot.topic_id || '',
-                slot.subject_id,
-                slot.course_id,
-                `Scheduled class (${slot.start_time} - ${slot.end_time})`,
-                slot.id
-              );
-              if (res?.alreadyRecorded) {
-                setSuccessMsg(`"${slot.subject_name}" (${slot.start_time}) was already recorded as taught.`);
-              } else {
-                setSuccessMsg(`Marked "${slot.subject_name}" (${slot.start_time}) as Taught.`);
-              }
-              router.refresh();
-            } catch (err: any) {
-              setErrorMsg(err?.message || 'Failed to mark class as taught.');
-            }
-          }}
         />
 
         {/* Global Alert Messages */}
