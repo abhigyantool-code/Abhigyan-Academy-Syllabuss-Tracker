@@ -337,6 +337,8 @@ export async function getAdminInitialData() {
       const subject = (tr.expand as any)?.subject;
       const topic = (tr.expand as any)?.topic;
       const course = (tr.expand as any)?.course;
+      const trMatch = typeof tr.session_id === 'string' ? tr.session_id.match(/^TR_(\d+)_/) : null;
+      const derivedCreated = tr.created || (trMatch ? new Date(Number(trMatch[1])).toISOString() : '');
       return {
         id: tr.id,
         session_date: tr.session_date ? String(tr.session_date).split(' ')[0] : '',
@@ -345,7 +347,7 @@ export async function getAdminInitialData() {
         is_voided: Boolean(tr.is_voided),
         voided_by: tr.voided_by || null,
         void_reason: tr.void_reason || null,
-        created_at: tr.created,
+        created_at: derivedCreated,
         teacher_id: tr.teacher,
         teacher_name: teacher?.name || 'Unknown Faculty',
         subject_id: tr.subject || '',
@@ -383,6 +385,7 @@ export async function getAdminInitialData() {
       return {
         id: e.id,
         class_date: e.class_date ? String(e.class_date).split(' ')[0] : '',
+        created_at: e.created || '',
         status: e.status || 'covered',
         remarks: e.remarks || null,
         review_status: e.review_status || 'auto',

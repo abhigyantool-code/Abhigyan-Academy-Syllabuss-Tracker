@@ -13,6 +13,7 @@ interface TeachingRecordItem {
   is_voided: boolean;
   voided_by: string | null;
   void_reason: string | null;
+  created_at?: string;
   teacher_id: string;
   teacher_name: string;
   subject_name: string;
@@ -41,11 +42,17 @@ export function TeacherActivity({ teachingRecords, teachers }: TeacherActivityPr
   const [msg, setMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
   const filteredRecords = useMemo(() => {
-    return teachingRecords.filter((tr) => {
-      const matchesTeacher = selectedTeacherId === 'ALL' || tr.teacher_id === selectedTeacherId;
-      const matchesDate = !selectedDate || tr.session_date === selectedDate;
-      return matchesTeacher && matchesDate;
-    });
+    return teachingRecords
+      .filter((tr) => {
+        const matchesTeacher = selectedTeacherId === 'ALL' || tr.teacher_id === selectedTeacherId;
+        const matchesDate = !selectedDate || tr.session_date === selectedDate;
+        return matchesTeacher && matchesDate;
+      })
+      .sort(
+        (a, b) =>
+          (b.session_date || '').localeCompare(a.session_date || '') ||
+          (b.created_at || '').localeCompare(a.created_at || '')
+      );
   }, [teachingRecords, selectedTeacherId, selectedDate]);
 
   const completedCount = useMemo(
@@ -177,7 +184,12 @@ export function TeacherActivity({ teachingRecords, teachers }: TeacherActivityPr
               filteredRecords.map((tr) => (
                 <tr key={tr.id} className="hover:bg-slate-900/60 text-slate-300">
                   <td className="py-2 px-3 font-mono whitespace-nowrap border-r border-slate-800/60">
-                    {tr.session_date}
+                    <div>{tr.session_date}</div>
+                    {tr.created_at && (
+                      <div className="text-[10px] text-slate-500">
+                        {new Date(tr.created_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true })}
+                      </div>
+                    )}
                   </td>
                   <td className="py-2 px-3 font-semibold text-white border-r border-slate-800/60 whitespace-nowrap">
                     {tr.teacher_name}

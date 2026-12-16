@@ -9,6 +9,7 @@ import { CheckCircle2, XCircle, Search, Calendar, Filter } from 'lucide-react';
 interface EntryItem {
   id: string;
   class_date: string;
+  created_at?: string;
   status: string;
   remarks: string | null;
   review_status: string;
@@ -302,7 +303,12 @@ export function StudentDailyLogs({ today, entries, students, courses, timetables
                   return (
                     <tr key={log.id} className="hover:bg-slate-900/60 text-slate-300">
                       <td className="py-2 px-3 font-mono whitespace-nowrap border-r border-slate-800/60">
-                        {log.class_date}
+                        <div>{log.class_date}</div>
+                        {log.created_at && (
+                          <div className="text-[10px] text-slate-500">
+                            {new Date(log.created_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true })}
+                          </div>
+                        )}
                       </td>
                       <td className="py-2 px-3 border-r border-slate-800/60">
                         <span className="font-semibold text-white block">{log.student_name}</span>
