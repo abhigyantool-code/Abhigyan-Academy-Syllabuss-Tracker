@@ -256,9 +256,11 @@ export function WeeklyCalendar({
                     ) : (
                       <div>
                         <span className="font-medium text-slate-200 block">{t.subject_name || '-'}</span>
-                        <span className="text-[11px] text-slate-400">
-                          {t.topic_name || 'General Session (No Topic)'}
-                        </span>
+                        {t.topic_name && (
+                          <span className="text-[11px] text-slate-400">
+                            {t.topic_name}
+                          </span>
+                        )}
                       </div>
                     )}
                   </td>

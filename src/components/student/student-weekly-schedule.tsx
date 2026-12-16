@@ -150,9 +150,11 @@ export function StudentWeeklySchedule({ today, slots, onMarkTaught, showLogActio
                       {slot.course_code}{slot.batch ? ` • ${slot.batch}` : ''}
                     </span>
                   </div>
-                  <p className="text-xs text-zinc-300 break-words">
-                    {slot.topic_name ? slot.topic_name : 'General Session (No Topic)'}
-                  </p>
+                  {slot.topic_name && (
+                    <p className="text-xs text-zinc-300 break-words">
+                      {slot.topic_name}
+                    </p>
+                  )}
                   <p className="text-[11px] text-zinc-500">Faculty: {slot.teacher_name || 'Assigned Faculty'}</p>
                 </div>
                 <div className="text-right shrink-0 space-y-1.5 ml-auto">
