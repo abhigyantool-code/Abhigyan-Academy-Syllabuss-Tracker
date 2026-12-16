@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { getTodayIST } from '@/lib/date-utils';
 import { StudentWeeklySchedule, type StudentScheduleSlot } from '@/components/student/student-weekly-schedule';
+import { AutoRefresh } from '@/components/auto-refresh';
 
 export const dynamic = 'force-dynamic';
 
@@ -788,6 +789,7 @@ export default async function StudentDashboardPage({ searchParams }: StudentPage
 
       {/* Main Container */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-4 py-6 space-y-6">
+        <AutoRefresh intervalMs={10000} />
         {dataFetchWarning && (
           <div className="bg-rose-950/50 border border-rose-500/40 rounded-2xl p-4 flex items-center gap-3 text-xs text-rose-200">
             <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />

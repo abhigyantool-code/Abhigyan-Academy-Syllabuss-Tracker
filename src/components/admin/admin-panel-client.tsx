@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { AutoRefresh } from '@/components/auto-refresh';
 import { AdminOverview } from './admin-overview';
 import { StudentsManager } from './students-manager';
 import { FacultyManager } from './faculty-manager';
@@ -92,6 +93,7 @@ export function AdminPanelClient({ initialData }: AdminPanelClientProps) {
 
   return (
     <div className="space-y-6 min-w-0">
+      <AutoRefresh intervalMs={10000} />
       {/* Primary Admin Navigation Tabs */}
       <div className="flex items-center gap-1 overflow-x-auto border-b border-slate-800 pb-px text-xs print:hidden">
         {navTabs.map((tab) => {

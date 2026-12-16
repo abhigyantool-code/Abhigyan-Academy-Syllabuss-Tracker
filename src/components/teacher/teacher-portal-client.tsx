@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { AutoRefresh } from '@/components/auto-refresh';
 import { TeacherDashboardData } from '@/lib/teacher-data';
 import { StudentWeeklySchedule, type StudentScheduleSlot } from '@/components/student/student-weekly-schedule';
 import {
@@ -113,6 +114,7 @@ export function TeacherPortalClient({ data, teacherName, scheduleSlots = [] }: T
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col font-sans selection:bg-indigo-500/30 selection:text-indigo-200">
+      <AutoRefresh intervalMs={10000} />
       {/* Top Navbar */}
       <header className="border-b border-zinc-800/80 bg-zinc-950/80 backdrop-blur-xl sticky top-0 z-30">
         <div className="max-w-6xl mx-auto px-3 sm:px-4 py-3 flex items-center justify-between gap-2 sm:gap-4">
