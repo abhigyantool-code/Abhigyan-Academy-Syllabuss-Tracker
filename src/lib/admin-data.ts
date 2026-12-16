@@ -61,7 +61,11 @@ export async function getAdminInitialData() {
         code_ttl_minutes: s?.code_ttl_minutes || 60,
         require_class_code: s?.require_class_code ?? false,
       };
-    });
+    }).sort(
+      (a, b) =>
+        (b.session_date || '').localeCompare(a.session_date || '') ||
+        (b.created_at || '').localeCompare(a.created_at || '')
+    );
 
     const courseMap = new Map(courses.map((c) => [c.id, c]));
 
@@ -93,7 +97,11 @@ export async function getAdminInitialData() {
         course_code: course?.code || '',
         topics_count: subjectTopicCountMap.get(s.id) || 0,
       };
-    });
+    }).sort(
+      (a, b) =>
+        (b.session_date || '').localeCompare(a.session_date || '') ||
+        (b.created_at || '').localeCompare(a.created_at || '')
+    );
 
     const subjectMap = new Map(subjects.map((s) => [s.id, s]));
 
@@ -112,7 +120,11 @@ export async function getAdminInitialData() {
         course_id: sub?.course || '',
         course_code: course?.code || '',
       };
-    });
+    }).sort(
+      (a, b) =>
+        (b.session_date || '').localeCompare(a.session_date || '') ||
+        (b.created_at || '').localeCompare(a.created_at || '')
+    );
 
     // 4. Teachers with Assigned Subjects
     const [teachers, teacherSubjects] = await Promise.all([
@@ -160,7 +172,11 @@ export async function getAdminInitialData() {
         assigned_subject_ids: assignedIds,
         assigned_subject_names: assignedNames.length > 0 ? assignedNames.join(', ') : 'None',
       };
-    });
+    }).sort(
+      (a, b) =>
+        (b.session_date || '').localeCompare(a.session_date || '') ||
+        (b.created_at || '').localeCompare(a.created_at || '')
+    );
 
     // 5. Students with Enrolled Courses & Batches
     const [students, enrollments] = await Promise.all([
@@ -223,7 +239,11 @@ export async function getAdminInitialData() {
         enrolled_course_codes: courseCodes.length > 0 ? courseCodes.join(', ') : 'None',
         enrollments: stuEnrollments,
       };
-    });
+    }).sort(
+      (a, b) =>
+        (b.session_date || '').localeCompare(a.session_date || '') ||
+        (b.created_at || '').localeCompare(a.created_at || '')
+    );
 
     // 6. Active Class Codes
     const nowMs = Date.now();
@@ -256,7 +276,11 @@ export async function getAdminInitialData() {
         created_at: cc.created,
         is_active_now: isActive,
       };
-    });
+    }).sort(
+      (a, b) =>
+        (b.session_date || '').localeCompare(a.session_date || '') ||
+        (b.created_at || '').localeCompare(a.created_at || '')
+    );
 
     // 7. Review Queue (Flagged Entries with review_status in pending/flagged)
     const reviewQueue = await pb
@@ -296,7 +320,11 @@ export async function getAdminInitialData() {
         course_name: course?.name || 'Unknown',
         course_code: course?.code || '',
       };
-    });
+    }).sort(
+      (a, b) =>
+        (b.session_date || '').localeCompare(a.session_date || '') ||
+        (b.created_at || '').localeCompare(a.created_at || '')
+    );
 
     // 8. Audit Log & Full Teaching Records
     const [auditLogs, teachingRecordsRes] = await Promise.all([
@@ -361,7 +389,11 @@ export async function getAdminInitialData() {
         batch: tr.batch || '',
         duration_minutes: Number(tr.duration_minutes) || 60,
       };
-    });
+    }).sort(
+      (a, b) =>
+        (b.session_date || '').localeCompare(a.session_date || '') ||
+        (b.created_at || '').localeCompare(a.created_at || '')
+    );
 
     // 9. All Student Daily Logs (for Student Daily Logs & Reports)
     const allEntriesRes = await pb
@@ -404,7 +436,11 @@ export async function getAdminInitialData() {
         course_name: course?.name || 'Unknown Course',
         created_at: e.created,
       };
-    });
+    }).sort(
+      (a, b) =>
+        (b.session_date || '').localeCompare(a.session_date || '') ||
+        (b.created_at || '').localeCompare(a.created_at || '')
+    );
 
     // 10. Part 2 Collections: Timetables, Staff, Employee Attendance, Salary Adjustments, Snapshots
     const [timetablesRes, staffRes, empAttendanceRes, salaryAdjRes, snapshotsRes] = await Promise.all([
