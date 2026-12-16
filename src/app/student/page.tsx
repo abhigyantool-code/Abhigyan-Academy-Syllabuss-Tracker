@@ -555,7 +555,7 @@ export default async function StudentDashboardPage({ searchParams }: StudentPage
         .getFullList({
           filter: `${courseFilter} && is_voided = false && status = "completed"`,
           expand: 'teacher,subject,topic,course',
-          sort: '-session_date,-created',
+          sort: '-session_date',
         })
         .then((items) => ({ ok: true, items }))
         .catch((err) => {

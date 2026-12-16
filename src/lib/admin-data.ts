@@ -312,7 +312,7 @@ export async function getAdminInitialData() {
       pb
         .collection('teaching_records')
         .getFullList({
-          sort: '-session_date,-created',
+          sort: '-session_date',
           expand: 'teacher,subject,topic,course',
         })
         .catch((err) => {
