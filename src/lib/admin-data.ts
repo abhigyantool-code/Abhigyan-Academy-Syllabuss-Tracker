@@ -385,7 +385,6 @@ export async function getAdminInitialData() {
       return {
         id: e.id,
         class_date: e.class_date ? String(e.class_date).split(' ')[0] : '',
-        created_at: e.created || '',
         status: e.status || 'covered',
         remarks: e.remarks || null,
         review_status: e.review_status || 'auto',
