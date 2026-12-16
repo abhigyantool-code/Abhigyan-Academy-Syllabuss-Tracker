@@ -355,23 +355,6 @@ export function CoursesManager({ courses }: CoursesManagerProps) {
               Settings: {editingSettings.name}
             </h3>
             <form onSubmit={handleSaveSettings} className="space-y-3">
-              <div>
-                <label className="text-xs font-semibold text-slate-400 block mb-1">
-                  Confirmation Threshold (Default distinct students needed to cover topic)
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  value={editingSettings.confirmation_threshold}
-                  onChange={(e) =>
-                    setEditingSettings({
-                      ...editingSettings,
-                      confirmation_threshold: Number(e.target.value),
-                    })
-                  }
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500"
-                />
-              </div>
 
               <div>
                 <label className="text-xs font-semibold text-slate-400 block mb-1">

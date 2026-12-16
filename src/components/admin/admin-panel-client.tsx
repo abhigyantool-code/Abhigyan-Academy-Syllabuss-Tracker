@@ -44,7 +44,7 @@ type AdminTabId =
 
 export function AdminPanelClient({ initialData }: AdminPanelClientProps) {
   const [activeTab, setActiveTab] = useState<AdminTabId>('overview');
-  const [courseSubTab, setCourseSubTab] = useState<'syllabus' | 'courses' | 'codes' | 'review' | 'audit'>('syllabus');
+  const [courseSubTab, setCourseSubTab] = useState<'syllabus' | 'courses' | 'review' | 'audit'>('syllabus');
 
   const {
     today,
@@ -163,7 +163,6 @@ export function AdminPanelClient({ initialData }: AdminPanelClientProps) {
                 [
                   { id: 'syllabus', label: 'Syllabus & Topics' },
                   { id: 'courses', label: `Courses & Settings (${courses.length})` },
-                  { id: 'codes', label: `Class Codes (${activeCodesCount})` },
                   { id: 'review', label: `Review Queue (${reviewQueue.length})` },
                   { id: 'audit', label: 'Audit Trail' },
                 ] as const
@@ -186,9 +185,6 @@ export function AdminPanelClient({ initialData }: AdminPanelClientProps) {
               <CurriculumManager courses={courses} subjects={subjects} topics={topics} />
             )}
             {courseSubTab === 'courses' && <CoursesManager courses={courses} />}
-            {courseSubTab === 'codes' && (
-              <ClassCodesManager codes={classCodes} courses={courses} todayIST={today} />
-            )}
             {courseSubTab === 'review' && <ReviewQueue entries={reviewQueue} />}
             {courseSubTab === 'audit' && <AuditLogViewer logs={auditLog} />}
           </div>

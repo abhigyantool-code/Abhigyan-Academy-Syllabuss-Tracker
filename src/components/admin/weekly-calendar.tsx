@@ -466,14 +466,7 @@ export function WeeklyCalendar({
                 </div>
               </>
             )}
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="text"
-                placeholder="Batch (optional, e.g. NDA-Morning)"
-                value={batch}
-                onChange={(e) => setBatch(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-white"
-              />
+            <div>
               <input
                 type="text"
                 placeholder="Notes (optional)"
